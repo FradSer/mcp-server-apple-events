@@ -107,6 +107,10 @@ export const handleCreateReminder = async (
       list: validatedArgs.targetList,
       dueDate: validatedArgs.dueDate,
       priority: validatedArgs.priority,
+      ...(validatedArgs.recurrence !== undefined && {
+        recurrence: validatedArgs.recurrence,
+      }),
+      locationTrigger: validatedArgs.locationTrigger,
     });
     return createStructuredToolResult('Created reminder.', [reminder]);
   }, 'create reminder');
@@ -161,6 +165,14 @@ export const handleUpdateReminder = async (
       startDate: validatedArgs.startDate,
       dueDate: validatedArgs.dueDate,
       priority: validatedArgs.priority,
+      ...(validatedArgs.recurrence !== undefined && {
+        recurrence: validatedArgs.recurrence,
+      }),
+      ...(validatedArgs.clearRecurrence !== undefined && {
+        clearRecurrence: validatedArgs.clearRecurrence,
+      }),
+      locationTrigger: validatedArgs.locationTrigger,
+      clearLocationTrigger: validatedArgs.clearLocationTrigger,
     });
     return createStructuredToolResult('Updated reminder.', [reminder]);
   }, 'update reminder');

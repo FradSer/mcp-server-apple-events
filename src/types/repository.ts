@@ -16,6 +16,7 @@ import type {
   CalendarEvent,
   Reminder,
   ReminderList,
+  ReminderRecurrenceInput,
 } from './index.js';
 
 /**
@@ -26,7 +27,7 @@ export interface RecurrenceRuleJSON {
   interval?: number; // Defaults to 1 if not provided
   endDate?: string | null;
   occurrenceCount?: number | null;
-  daysOfWeek?: number[] | null; // 1 = Sunday, 7 = Saturday
+  daysOfWeek?: string[] | null; // Full English weekday names
   daysOfMonth?: number[] | null; // 1-31
   monthsOfYear?: number[] | null; // 1-12
 }
@@ -145,6 +146,18 @@ export interface EventJSON {
  * Data interfaces for repository methods
  */
 
+/**
+ * Location-based alarm input accepted by `event reminders create|update`
+ * via `--location/--latitude/--longitude/--radius/--proximity`.
+ */
+export interface LocationTriggerInput {
+  title: string;
+  latitude: number;
+  longitude: number;
+  radius?: number; // meters; the CLI defaults to 100
+  proximity?: 'enter' | 'leave'; // the CLI defaults to 'enter'
+}
+
 /** Fields accepted by `event reminders create`. */
 export interface CreateReminderData {
   title: string;
@@ -153,6 +166,8 @@ export interface CreateReminderData {
   url?: string;
   dueDate?: string;
   priority?: number;
+  recurrence?: ReminderRecurrenceInput;
+  locationTrigger?: LocationTriggerInput;
 }
 
 /** Fields accepted by `event reminders update`. */
@@ -165,6 +180,10 @@ export interface UpdateReminderData {
   startDate?: string;
   dueDate?: string;
   priority?: number;
+  recurrence?: ReminderRecurrenceInput;
+  clearRecurrence?: boolean;
+  locationTrigger?: LocationTriggerInput;
+  clearLocationTrigger?: boolean;
 }
 
 /**

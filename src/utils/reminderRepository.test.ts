@@ -6,7 +6,7 @@
  *   - read     → `event reminders get --id <id> --json` for individual
  *               reminders and `event reminders list ... --json` for collections.
  *   - mutate   → `event reminders create|update|delete` with the trimmed flag
- *               set (no alarms/recurrence/locationTrigger/location/etc.).
+ *               set, including reminder recurrence rules.
  *   - lists    → `event reminders lists list|create|update|delete` with
  *               name→id resolution for update/delete.
  *   - guards   → cross-list moves must surface a clean `CliUserError`
@@ -102,6 +102,24 @@ describe('ReminderRepository (event CLI backend)', () => {
       expect(result.title).toBe('Test 2');
       expect(result.list).toBe('Work');
       expect(result.isCompleted).toBe(true);
+    });
+
+    it('reads canonical weekdays and count limits through a JSON round trip', async () => {
+      const rule = {
+        frequency: 'weekly' as const,
+        interval: 2,
+        daysOfWeek: ['Monday', 'Wednesday'],
+        occurrenceCount: 5,
+      };
+      mockJson.mockResolvedValueOnce(
+        JSON.parse(
+          JSON.stringify(reminderFixture({ recurrenceRules: [rule] })),
+        ),
+      );
+      const result = await reminderRepository.findReminderById('rem-1');
+      expect(JSON.parse(JSON.stringify(result)).recurrenceRules).toEqual([
+        rule,
+      ]);
     });
 
     it('propagates the CLI not-found error without falling back to a full scan', async () => {
@@ -439,6 +457,85 @@ describe('ReminderRepository (event CLI backend)', () => {
       ]);
     });
 
+    it.each([
+      'daily',
+      'weekly',
+      'monthly',
+      'yearly',
+    ] as const)('writes a %s rule and preserves the CLI JSON response', async (frequency) => {
+      const saved = reminderFixture({
+        recurrenceRules: [{ frequency, interval: 2, occurrenceCount: 5 }],
+      });
+      mockJson.mockResolvedValueOnce(saved);
+
+      const result = await reminderRepository.createReminder({
+        title: 'Repeat',
+        dueDate: '2027-01-15',
+        recurrence: { frequency, interval: 2, occurrenceCount: 5 },
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Repeat',
+        '--due=2027-01-15',
+        `--recurrence=${frequency}`,
+        '--recurrence-interval=2',
+        '--recurrence-count=5',
+        '--no-shortcuts',
+        '--json',
+      ]);
+      expect(result).toEqual(saved);
+    });
+
+    it('sends recurrence and location together', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+      await reminderRepository.createReminder({
+        title: 'Combined',
+        dueDate: '2027-01-15',
+        recurrence: { frequency: 'weekly' },
+        locationTrigger: { title: 'Home', latitude: 41, longitude: -82 },
+      });
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Combined',
+        '--due=2027-01-15',
+        '--recurrence=weekly',
+        '--location=Home',
+        '--latitude=41',
+        '--longitude=-82',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
+    it('maps monthly dates and mixed weekday tokens to CSV', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+      await reminderRepository.createReminder({
+        title: 'Monthly',
+        dueDate: '2027-01-15',
+        recurrence: {
+          frequency: 'monthly',
+          endDate: '2027-12-31',
+          daysOfWeek: ['mon', 'Wednesday', 7],
+          daysOfMonth: [1, 15, 31],
+        },
+      });
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Monthly',
+        '--due=2027-01-15',
+        '--recurrence=monthly',
+        '--recurrence-end=2027-12-31',
+        '--recurrence-days=mon,Wednesday,7',
+        '--recurrence-days-of-month=1,15,31',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
     it('omits all optional flags when none are provided', async () => {
       mockJson.mockResolvedValueOnce(reminderFixture({ id: 'created' }));
 
@@ -452,9 +549,101 @@ describe('ReminderRepository (event CLI backend)', () => {
         '--json',
       ]);
     });
+
+    it('appends location-alarm flags, using the attached form for negative coordinates', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'created' }));
+
+      await reminderRepository.createReminder({
+        title: 'Visit shop',
+        locationTrigger: {
+          title: '763 Leona St, Elyria, OH',
+          latitude: 41.4028486,
+          longitude: -82.1197902,
+          radius: 150,
+          proximity: 'leave',
+        },
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Visit shop',
+        '--location=763 Leona St, Elyria, OH',
+        '--latitude=41.4028486',
+        '--longitude=-82.1197902',
+        '--radius=150',
+        '--proximity=leave',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
+    it('leaves radius and proximity to the CLI defaults when omitted', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'created' }));
+
+      await reminderRepository.createReminder({
+        title: 'Home',
+        locationTrigger: { title: 'Home', latitude: 41.4, longitude: -82.2 },
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Home',
+        '--location=Home',
+        '--latitude=41.4',
+        '--longitude=-82.2',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
   });
 
   describe('updateReminder', () => {
+    it('passes location-alarm flags on update', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'rem-loc' }));
+
+      await reminderRepository.updateReminder({
+        id: 'rem-loc',
+        locationTrigger: {
+          title: 'Office',
+          latitude: 40.7128,
+          longitude: -74.006,
+          proximity: 'enter',
+        },
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'update',
+        '--id=rem-loc',
+        '--location=Office',
+        '--latitude=40.7128',
+        '--longitude=-74.006',
+        '--proximity=enter',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
+    it('passes --clear-location when clearLocationTrigger is set', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'rem-loc' }));
+
+      await reminderRepository.updateReminder({
+        id: 'rem-loc',
+        clearLocationTrigger: true,
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'update',
+        '--id=rem-loc',
+        '--clear-location',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
     it('passes the supported flag subset and adds --completed <bool> when isCompleted is set', async () => {
       mockJson.mockResolvedValueOnce(reminderFixture({ id: 'rem-1' }));
 
@@ -483,6 +672,54 @@ describe('ReminderRepository (event CLI backend)', () => {
         '--no-shortcuts',
         '--json',
       ]);
+    });
+
+    it('replaces a yearly rule without requiring a new due date', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+      await reminderRepository.updateReminder({
+        id: 'rem-1',
+        recurrence: { frequency: 'yearly', monthsOfYear: [1, 6, 12] },
+      });
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'update',
+        '--id=rem-1',
+        '--recurrence=yearly',
+        '--recurrence-months=1,6,12',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
+    it('clears a rule only when requested', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ recurrenceRules: [] }));
+      const result = await reminderRepository.updateReminder({
+        id: 'rem-1',
+        clearRecurrence: true,
+      });
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'update',
+        '--id=rem-1',
+        '--clear-recurrence',
+        '--no-shortcuts',
+        '--json',
+      ]);
+      expect(result.recurrenceRules).toEqual([]);
+    });
+
+    it('preserves CLI missing-due errors without retrying the mutation', async () => {
+      const error = new CliUserError(
+        'A repeat rule needs a due date; set --due as well.',
+      );
+      mockJson.mockRejectedValueOnce(error);
+      await expect(
+        reminderRepository.updateReminder({
+          id: 'rem-1',
+          recurrence: { frequency: 'daily' },
+        }),
+      ).rejects.toBe(error);
+      expect(mockJson).toHaveBeenCalledTimes(1);
     });
 
     it('passes --completed false when isCompleted=false (un-complete)', async () => {

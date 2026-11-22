@@ -222,6 +222,43 @@ describe('Tool Handlers', () => {
   });
 
   describe('handleCreateReminder', () => {
+    it('forwards recurrence and location and returns the rule in both JSON representations', async () => {
+      const recurrence = {
+        frequency: 'weekly' as const,
+        interval: 2,
+        daysOfWeek: ['Monday', 'Wednesday'],
+        occurrenceCount: 4,
+      };
+      const reminder = {
+        id: 'rec-1',
+        title: 'Repeat',
+        isCompleted: false,
+        list: 'Inbox',
+        notes: null,
+        url: null,
+        dueDate: '2027-01-01',
+        priority: 0,
+        locationTrigger: null,
+        recurrenceRules: [recurrence],
+      };
+      const locationTrigger = { title: 'Home', latitude: 41, longitude: -82 };
+      mockReminderRepository.createReminder.mockResolvedValue(reminder);
+      const result = await handleCreateReminder({
+        action: 'create',
+        title: 'Repeat',
+        dueDate: '2027-01-01',
+        recurrence,
+        locationTrigger,
+      });
+      expect(mockReminderRepository.createReminder).toHaveBeenCalledWith(
+        expect.objectContaining({ recurrence, locationTrigger }),
+      );
+      expect(result.structuredContent).toEqual(
+        expect.objectContaining({ records: [reminder] }),
+      );
+      expect(getJsonMirror(result)).toEqual(result.structuredContent);
+    });
+
     it('returns the created reminder as an untrusted structured record', async () => {
       const newReminder = {
         id: 'rem-123',
@@ -251,6 +288,53 @@ describe('Tool Handlers', () => {
       expect(getJsonMirror(result)).toEqual(result.structuredContent);
     });
 
+    it('passes a location trigger through to the repository', async () => {
+      mockReminderRepository.createReminder.mockResolvedValue({
+        id: 'rem-loc',
+        title: 'Visit shop',
+        isCompleted: false,
+        list: 'Errands',
+        notes: null,
+        url: null,
+        dueDate: null,
+        priority: 0,
+        locationTrigger: null,
+      });
+      const locationTrigger = {
+        title: '763 Leona St, Elyria, OH',
+        latitude: 41.4028486,
+        longitude: -82.1197902,
+        radius: 150,
+        proximity: 'enter' as const,
+      };
+
+      const result = await handleCreateReminder({
+        action: 'create',
+        title: 'Visit shop',
+        targetList: 'Errands',
+        locationTrigger,
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(mockReminderRepository.createReminder).toHaveBeenCalledWith(
+        expect.objectContaining({ locationTrigger }),
+      );
+    });
+
+    it('rejects a location trigger with out-of-range coordinates', async () => {
+      const result = await handleCreateReminder({
+        action: 'create',
+        title: 'Bad location',
+        locationTrigger: { title: 'Nowhere', latitude: 91, longitude: 0 },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(getTextContent(result.content)).toContain(
+        'Input validation failed',
+      );
+      expect(mockReminderRepository.createReminder).not.toHaveBeenCalled();
+    });
+
     it('rejects invalid subtask titles during creation', async () => {
       const result = await handleCreateReminder({
         action: 'create',
@@ -265,6 +349,37 @@ describe('Tool Handlers', () => {
   });
 
   describe('handleUpdateReminder', () => {
+    it('forwards a replacement or clear request without requiring a new due date', async () => {
+      const reminder = {
+        id: 'rec-1',
+        title: 'Repeat',
+        isCompleted: false,
+        list: 'Inbox',
+        notes: null,
+        url: null,
+        dueDate: '2027-01-01',
+        priority: 0,
+        locationTrigger: null,
+      };
+      mockReminderRepository.updateReminder.mockResolvedValue(reminder);
+      const recurrence = {
+        frequency: 'monthly' as const,
+        daysOfMonth: [1, 15],
+      };
+      await handleUpdateReminder({ action: 'update', id: 'rec-1', recurrence });
+      expect(mockReminderRepository.updateReminder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ recurrence }),
+      );
+      await handleUpdateReminder({
+        action: 'update',
+        id: 'rec-1',
+        clearRecurrence: true,
+      });
+      expect(mockReminderRepository.updateReminder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ clearRecurrence: true }),
+      );
+    });
+
     it('returns the updated reminder as an untrusted structured record', async () => {
       const updatedReminder = {
         id: 'rem-456',
@@ -292,6 +407,59 @@ describe('Tool Handlers', () => {
         records: [updatedReminder],
       });
       expect(getJsonMirror(result)).toEqual(result.structuredContent);
+    });
+
+    it('passes location trigger changes through to the repository', async () => {
+      mockReminderRepository.updateReminder.mockResolvedValue({
+        id: 'rem-loc',
+        title: 'Visit shop',
+        isCompleted: false,
+        list: 'Errands',
+        notes: null,
+        url: null,
+        dueDate: null,
+        priority: 0,
+        locationTrigger: null,
+      });
+      const locationTrigger = {
+        title: 'Home',
+        latitude: 41.3978,
+        longitude: -82.2224,
+        proximity: 'leave' as const,
+      };
+
+      await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-loc',
+        locationTrigger,
+      });
+      expect(mockReminderRepository.updateReminder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'rem-loc', locationTrigger }),
+      );
+
+      await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-loc',
+        clearLocationTrigger: true,
+      });
+      expect(mockReminderRepository.updateReminder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'rem-loc', clearLocationTrigger: true }),
+      );
+    });
+
+    it('rejects combining locationTrigger with clearLocationTrigger', async () => {
+      const result = await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-loc',
+        locationTrigger: { title: 'Home', latitude: 41.4, longitude: -82.2 },
+        clearLocationTrigger: true,
+      });
+
+      expect(result.isError).toBe(true);
+      expect(getTextContent(result.content)).toContain(
+        'Input validation failed',
+      );
+      expect(mockReminderRepository.updateReminder).not.toHaveBeenCalled();
     });
 
     it('preserves existing subtasks when adding tags with a new note', async () => {
