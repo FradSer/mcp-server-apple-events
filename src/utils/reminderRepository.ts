@@ -27,6 +27,7 @@ import {
   prefilterReminderJsons,
 } from './dateFiltering.js';
 import {
+  formatDateOnly,
   formatDateOnlyOrFallback,
   shiftDays,
   toDateOnly,
@@ -161,6 +162,50 @@ const addRecurrenceArgs = (
     '--recurrence-months',
     recurrence.monthsOfYear?.join(','),
   );
+};
+
+// The same grammar as `DATE_PATTERN` in validation/schemas.ts, with the
+// segments captured. A bare date has no time group and never matches.
+const MCP_DATE_TIME =
+  /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})?$/;
+const OFFSET_WITHOUT_COLON = /^([+-]\d{2})(\d{2})$/;
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+/**
+ * Translates an advertised `dueDate` into a shape the CLI's
+ * `reminderDateComponents` parser accepts: a bare `yyyy-MM-dd` (all-day) or a
+ * strict local `yyyy-MM-dd HH:mm:ss`. The tool schema also advertises a `T`
+ * separator, optional seconds, and ISO 8601 offsets; an offset names one
+ * instant, which becomes that instant in the host's time zone — the same zone
+ * the CLI reads from `TimeZone.current`. Anything that cannot be expressed in
+ * those two shapes is forwarded untouched so the CLI stays the authority on
+ * rejecting it.
+ */
+const toCliDueDate = (dueDate: string | undefined): string | undefined => {
+  if (dueDate === undefined) return undefined;
+
+  const match = MCP_DATE_TIME.exec(dueDate);
+  if (!match) return dueDate;
+
+  // Groups 1-3 are mandatory in MCP_DATE_TIME, so they are always defined;
+  // the seconds and the zone are optional.
+  const date = match[1]!;
+  const hour = match[2]!;
+  const minute = match[3]!;
+  const second = match[4] ?? '00';
+  const zone = match[5];
+  if (!zone) return `${date} ${hour}:${minute}:${second}`;
+
+  const instant = new Date(
+    `${date}T${hour}:${minute}:${second}${zone.replace(OFFSET_WITHOUT_COLON, '$1:$2')}`,
+  );
+  const year = instant.getFullYear();
+  if (Number.isNaN(instant.getTime()) || year < 0 || year > 9999) {
+    return dueDate;
+  }
+
+  return `${formatDateOnly(instant)} ${pad(instant.getHours())}:${pad(instant.getMinutes())}:${pad(instant.getSeconds())}`;
 };
 
 class ReminderRepository implements IReminderRepository {
@@ -312,7 +357,7 @@ class ReminderRepository implements IReminderRepository {
     addOptionalArg(args, '--list', data.list);
     addOptionalArg(args, '--notes', data.notes);
     addOptionalArg(args, '--url', data.url);
-    addOptionalArg(args, '--due', data.dueDate);
+    addOptionalArg(args, '--due', toCliDueDate(data.dueDate));
     addOptionalNumberArg(args, '--priority', data.priority);
     addRecurrenceArgs(args, data.recurrence);
     // Skip the AdvancedReminderEdit Shortcut path — tags / subtasks live in
@@ -329,7 +374,7 @@ class ReminderRepository implements IReminderRepository {
     addOptionalArg(args, '--title', data.newTitle);
     addOptionalArg(args, '--notes', data.notes);
     addOptionalArg(args, '--url', data.url);
-    addOptionalArg(args, '--due', data.dueDate);
+    addOptionalArg(args, '--due', toCliDueDate(data.dueDate));
     addOptionalArg(args, '--start', data.startDate);
     addOptionalNumberArg(args, '--priority', data.priority);
     if (data.isCompleted !== undefined) {

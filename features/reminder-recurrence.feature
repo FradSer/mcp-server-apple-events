@@ -22,3 +22,9 @@ Feature: Write reminder repeat rules through MCP
     Given the CLI reports that the reminder has no due date
     When the MCP server attempts a repeat rule update
     Then the error is returned without reporting a successful write
+
+  Scenario: Pass a due date the CLI date parser accepts
+    Given a repeat request whose dueDate uses a T separator, omitted seconds, or an ISO 8601 offset
+    When the create or update action reaches the CLI
+    Then the due date is passed as a bare date or a local yyyy-MM-dd HH:mm:ss timestamp
+    And a date-only dueDate stays date-only

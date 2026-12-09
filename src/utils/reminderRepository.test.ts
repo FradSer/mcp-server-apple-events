@@ -647,6 +647,86 @@ describe('ReminderRepository (event CLI backend)', () => {
     // above pins the value-passing contract.
   });
 
+  // The `dueDate` tool schema advertises more shapes than the CLI's
+  // `reminderDateComponents` parser accepts, so writes translate them into
+  // the two shapes `event` parses. Expectations hold in every time zone: a
+  // value without a zone keeps its wall clock, a zoned value keeps its
+  // instant.
+  describe('advertised due date shapes', () => {
+    const forwardedDueDate = (): string | undefined =>
+      optionValue(mockJson.mock.calls[0]?.[0] ?? [], '--due');
+
+    it.each([
+      ['2027-01-15', '2027-01-15'],
+      ['2027-01-15 10:00:00', '2027-01-15 10:00:00'],
+      ['2027-01-15T10:00:00', '2027-01-15 10:00:00'],
+      ['2027-01-15 10:00', '2027-01-15 10:00:00'],
+    ])('creates a repeating reminder with %s as --due=%s', async (dueDate, expected) => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.createReminder({
+        title: 'Repeat',
+        dueDate,
+        recurrence: { frequency: 'daily' },
+      });
+
+      expect(forwardedDueDate()).toBe(expected);
+    });
+
+    it.each([
+      '2027-01-15T10:00:00Z',
+      '2027-07-15T10:00:00Z',
+      '2027-01-15T10:00:00+08:00',
+      '2027-01-15T10:00:00+0800',
+      '2027-01-15T10:00:00.500Z',
+    ])('sends %s as the same instant in local time', async (dueDate) => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.createReminder({
+        title: 'Repeat',
+        dueDate,
+        recurrence: { frequency: 'daily' },
+      });
+
+      const forwarded = forwardedDueDate() ?? '';
+      expect(forwarded).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      // The CLI reads `--due` as local time and has no fractional seconds.
+      expect(new Date(forwarded.replace(' ', 'T')).getTime()).toBe(
+        Math.floor(new Date(dueDate).getTime() / 1000) * 1000,
+      );
+    });
+
+    it('translates an ISO due date sent with a replacement rule on update', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({
+        id: 'rem-1',
+        dueDate: '2027-01-15T10:00:00Z',
+        recurrence: { frequency: 'weekly' },
+      });
+
+      const forwarded = forwardedDueDate() ?? '';
+      expect(forwarded).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      expect(new Date(forwarded.replace(' ', 'T')).getTime()).toBe(
+        new Date('2027-01-15T10:00:00Z').getTime(),
+      );
+      expect(mockJson.mock.calls[0]?.[0]).toContain('--recurrence=weekly');
+    });
+
+    it.each([
+      // Not an instant: the offset is out of range.
+      '2027-01-15T10:00:00+99:00',
+      // An instant whose local year is below 0000 in every time zone.
+      '0000-01-01T00:00:00+23:59',
+    ])('forwards %s unchanged so the CLI rejects it', async (dueDate) => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.createReminder({ title: 'Repeat', dueDate });
+
+      expect(forwardedDueDate()).toBe(dueDate);
+    });
+  });
+
   describe('deleteReminder', () => {
     it('issues `reminders delete --id <id>` via the plain executor', async () => {
       mockPlain.mockResolvedValueOnce('Reminder deleted successfully');
