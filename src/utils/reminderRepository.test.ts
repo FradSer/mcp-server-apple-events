@@ -647,14 +647,25 @@ describe('ReminderRepository (event CLI backend)', () => {
     // above pins the value-passing contract.
   });
 
-  // The `dueDate` tool schema advertises more shapes than the CLI's
-  // `reminderDateComponents` parser accepts, so writes translate them into
-  // the two shapes `event` parses. Expectations hold in every time zone: a
-  // value without a zone keeps its wall clock, a zoned value keeps its
+  // The `dueDate` and `startDate` tool schemas advertise more shapes than the
+  // CLI's `reminderDateComponents` parser accepts, so writes translate them
+  // into the two shapes `event` parses. Expectations hold in every time zone:
+  // a value without a zone keeps its wall clock, a zoned value keeps its
   // instant.
-  describe('advertised due date shapes', () => {
-    const forwardedDueDate = (): string | undefined =>
-      optionValue(mockJson.mock.calls[0]?.[0] ?? [], '--due');
+  describe('advertised date shapes', () => {
+    const forwarded = (flag: string): string =>
+      optionValue(mockJson.mock.calls[0]?.[0] ?? [], flag) ?? '';
+
+    // The CLI reads the value as local time and has no fractional seconds.
+    const expectLocalInstant = (
+      value: string,
+      forwardedValue: string,
+    ): void => {
+      expect(forwardedValue).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      expect(new Date(forwardedValue.replace(' ', 'T')).getTime()).toBe(
+        Math.floor(new Date(value).getTime() / 1000) * 1000,
+      );
+    };
 
     it.each([
       ['2027-01-15', '2027-01-15'],
@@ -670,7 +681,7 @@ describe('ReminderRepository (event CLI backend)', () => {
         recurrence: { frequency: 'daily' },
       });
 
-      expect(forwardedDueDate()).toBe(expected);
+      expect(forwarded('--due')).toBe(expected);
     });
 
     it.each([
@@ -688,12 +699,7 @@ describe('ReminderRepository (event CLI backend)', () => {
         recurrence: { frequency: 'daily' },
       });
 
-      const forwarded = forwardedDueDate() ?? '';
-      expect(forwarded).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-      // The CLI reads `--due` as local time and has no fractional seconds.
-      expect(new Date(forwarded.replace(' ', 'T')).getTime()).toBe(
-        Math.floor(new Date(dueDate).getTime() / 1000) * 1000,
-      );
+      expectLocalInstant(dueDate, forwarded('--due'));
     });
 
     it('translates an ISO due date sent with a replacement rule on update', async () => {
@@ -705,12 +711,19 @@ describe('ReminderRepository (event CLI backend)', () => {
         recurrence: { frequency: 'weekly' },
       });
 
-      const forwarded = forwardedDueDate() ?? '';
-      expect(forwarded).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-      expect(new Date(forwarded.replace(' ', 'T')).getTime()).toBe(
-        new Date('2027-01-15T10:00:00Z').getTime(),
-      );
+      expectLocalInstant('2027-01-15T10:00:00Z', forwarded('--due'));
       expect(mockJson.mock.calls[0]?.[0]).toContain('--recurrence=weekly');
+    });
+
+    it('translates an ISO start date on update', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({
+        id: 'rem-1',
+        startDate: '2027-01-15T10:00:00Z',
+      });
+
+      expectLocalInstant('2027-01-15T10:00:00Z', forwarded('--start'));
     });
 
     it.each([
@@ -723,7 +736,7 @@ describe('ReminderRepository (event CLI backend)', () => {
 
       await reminderRepository.createReminder({ title: 'Repeat', dueDate });
 
-      expect(forwardedDueDate()).toBe(dueDate);
+      expect(forwarded('--due')).toBe(dueDate);
     });
   });
 
