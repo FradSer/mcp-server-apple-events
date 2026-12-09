@@ -7,7 +7,11 @@
  * not used so the AdvancedReminderEdit Shortcut is not required.
  */
 
-import type { Reminder, ReminderList } from '../types/index.js';
+import type {
+  Reminder,
+  ReminderList,
+  ReminderRecurrenceInput,
+} from '../types/index.js';
 import type {
   AlarmJSON,
   CreateReminderData,
@@ -23,6 +27,7 @@ import {
   prefilterReminderJsons,
 } from './dateFiltering.js';
 import {
+  formatDateOnly,
   formatDateOnlyOrFallback,
   shiftDays,
   toDateOnly,
@@ -135,6 +140,72 @@ const resolveReadDateWindow = (filters: {
     ),
     endDate: toDateOnly(endStr),
   };
+};
+
+const addRecurrenceArgs = (
+  args: string[],
+  recurrence: ReminderRecurrenceInput | undefined,
+): void => {
+  if (!recurrence) return;
+  addArg(args, '--recurrence', recurrence.frequency);
+  addOptionalNumberArg(args, '--recurrence-interval', recurrence.interval);
+  addOptionalArg(args, '--recurrence-end', recurrence.endDate);
+  addOptionalNumberArg(args, '--recurrence-count', recurrence.occurrenceCount);
+  addOptionalArg(args, '--recurrence-days', recurrence.daysOfWeek?.join(','));
+  addOptionalArg(
+    args,
+    '--recurrence-days-of-month',
+    recurrence.daysOfMonth?.join(','),
+  );
+  addOptionalArg(
+    args,
+    '--recurrence-months',
+    recurrence.monthsOfYear?.join(','),
+  );
+};
+
+// The same grammar as `DATE_PATTERN` in validation/schemas.ts, with the
+// segments captured. A bare date has no time group and never matches.
+const MCP_DATE_TIME =
+  /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})?$/;
+const OFFSET_WITHOUT_COLON = /^([+-]\d{2})(\d{2})$/;
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+/**
+ * Translates an advertised reminder date (`dueDate`, `startDate`) into a shape
+ * the CLI's `reminderDateComponents` parser accepts: a bare `yyyy-MM-dd`
+ * (all-day) or a strict local `yyyy-MM-dd HH:mm:ss`. The tool schema also
+ * advertises a `T` separator, optional seconds, and ISO 8601 offsets; an
+ * offset names one instant, which becomes that instant in the host's time
+ * zone — the same zone the CLI reads from `TimeZone.current`. Anything that
+ * cannot be expressed in those two shapes is forwarded untouched so the CLI
+ * stays the authority on rejecting it.
+ */
+const toCliDate = (value: string | undefined): string | undefined => {
+  if (value === undefined) return undefined;
+
+  const match = MCP_DATE_TIME.exec(value);
+  if (!match) return value;
+
+  // Groups 1-3 are mandatory in MCP_DATE_TIME, so they are always defined;
+  // the seconds and the zone are optional.
+  const date = match[1]!;
+  const hour = match[2]!;
+  const minute = match[3]!;
+  const second = match[4] ?? '00';
+  const zone = match[5];
+  if (!zone) return `${date} ${hour}:${minute}:${second}`;
+
+  const instant = new Date(
+    `${date}T${hour}:${minute}:${second}${zone.replace(OFFSET_WITHOUT_COLON, '$1:$2')}`,
+  );
+  const year = instant.getFullYear();
+  if (Number.isNaN(instant.getTime()) || year < 0 || year > 9999) {
+    return value;
+  }
+
+  return `${formatDateOnly(instant)} ${pad(instant.getHours())}:${pad(instant.getMinutes())}:${pad(instant.getSeconds())}`;
 };
 
 class ReminderRepository implements IReminderRepository {
@@ -286,8 +357,9 @@ class ReminderRepository implements IReminderRepository {
     addOptionalArg(args, '--list', data.list);
     addOptionalArg(args, '--notes', data.notes);
     addOptionalArg(args, '--url', data.url);
-    addOptionalArg(args, '--due', data.dueDate);
+    addOptionalArg(args, '--due', toCliDate(data.dueDate));
     addOptionalNumberArg(args, '--priority', data.priority);
+    addRecurrenceArgs(args, data.recurrence);
     // Skip the AdvancedReminderEdit Shortcut path — tags / subtasks live in
     // the notes field (see tagUtils / subtaskUtils).
     args.push('--no-shortcuts', '--json');
@@ -302,11 +374,15 @@ class ReminderRepository implements IReminderRepository {
     addOptionalArg(args, '--title', data.newTitle);
     addOptionalArg(args, '--notes', data.notes);
     addOptionalArg(args, '--url', data.url);
-    addOptionalArg(args, '--due', data.dueDate);
-    addOptionalArg(args, '--start', data.startDate);
+    addOptionalArg(args, '--due', toCliDate(data.dueDate));
+    addOptionalArg(args, '--start', toCliDate(data.startDate));
     addOptionalNumberArg(args, '--priority', data.priority);
     if (data.isCompleted !== undefined) {
       addArg(args, '--completed', data.isCompleted ? 'true' : 'false');
+    }
+    addRecurrenceArgs(args, data.recurrence);
+    if (data.clearRecurrence) {
+      args.push('--clear-recurrence');
     }
     args.push('--no-shortcuts', '--json');
     return executeEventCliJson<ReminderJSON>(args);
