@@ -141,7 +141,7 @@ export const handleUpdateReminder = async (
       );
       if (needsListCheck && currentReminder.list !== validatedArgs.targetList) {
         throw new CliUserError(
-          'Moving a reminder between lists is not supported by the underlying `event` CLI. Move it from Reminders.app, or delete and recreate the reminder in the target list.',
+          'Moving a reminder between lists is not supported by the underlying `event` CLI. Move the existing reminder in Reminders.app to preserve its metadata.',
         );
       }
       if (shouldRebuildNotes) {

@@ -71,6 +71,7 @@ const reminderFixture = (overrides: Partial<ReminderJSON> = {}): ReminderJSON =>
 describe('ReminderRepository (event CLI backend)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockJson.mockReset();
     mockApplyReminderFilters.mockImplementation(
       (reminders: Reminder[], _filters: ReminderFilters) => reminders,
     );
@@ -408,6 +409,25 @@ describe('ReminderRepository (event CLI backend)', () => {
   });
 
   describe('findAllLists', () => {
+    it('checks again when the first catalog read is empty', async () => {
+      mockJson
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'list-1', title: 'Shared' }]);
+
+      await expect(reminderRepository.findAllLists()).resolves.toEqual([
+        { id: 'list-1', title: 'Shared' },
+      ]);
+      expect(mockJson).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retry a catalog error', async () => {
+      const error = new Error('permission denied');
+      mockJson.mockRejectedValueOnce(error);
+
+      await expect(reminderRepository.findAllLists()).rejects.toBe(error);
+      expect(mockJson).toHaveBeenCalledTimes(1);
+    });
+
     it('issues `reminders lists list --json` and normalizes color', async () => {
       const lists: ListJSON[] = [
         { id: 'list-1', title: 'Work', color: '#FF0000' },

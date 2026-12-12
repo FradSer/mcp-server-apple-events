@@ -486,6 +486,9 @@ describe('Tool Handlers', () => {
       expect(getTextContent(result.content)).toMatch(
         /Moving a reminder between lists is not supported/,
       );
+      expect(getTextContent(result.content)).not.toMatch(
+        /delete and recreate/i,
+      );
       expect(mockReminderRepository.updateReminder).not.toHaveBeenCalled();
     });
 

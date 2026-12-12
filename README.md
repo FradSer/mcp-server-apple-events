@@ -118,6 +118,8 @@ When `event` detects a `notDetermined` status it calls `requestFullAccessToRemin
 
 For `Failed to read calendar events`, enable **Full Calendar Access** for the calling application under `System Settings > Privacy & Security > Calendars`. If no prompt appears, check that the host supports EventKit permissions and declares the usage descriptions, then restart it and retry. AppleScript Automation approval is separate from EventKit Calendar and Reminders approval.
 
+If Reminders works but Calendars is denied without a prompt, check which process macOS TCC names as **responsible**. In Console, look for `AUTHREQ_ATTRIBUTION` or `kTCCServiceCalendar` around a failing call. In the reported Claude Desktop setup, macOS named the hardened-runtime Node executable, not `bin/event`. If that responsible executable lacks the [Calendars entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.personal-information.calendars), approval may never be offered. Use a host/runtime that supports Full Calendar Access, then grant access from that same host. Do not reset TCC repeatedly, re-sign Node, or disable hardened runtime to work around this. See [#167](https://github.com/FradSer/mcp-server-apple-events/issues/167).
+
 ### Upgrading from the responsibility-disclaim helper
 
 Reinstall the package to remove the old `bin/event-disclaim` artifact. For a source checkout, remove that generated file before rebuilding. Revoke the old `event` grant in `System Settings > Privacy & Security > Reminders / Calendars`, then authorize each host you intend to use. Updating the server cannot revoke existing macOS grants or remove older copies installed elsewhere.
@@ -157,7 +159,7 @@ Cancel just the September 21 occurrence of my weekly "Team standup".
 
 The server processes natural-language requests, interacts with Apple's native Reminders and Calendar apps, and returns structured results.
 
-> Reminder time-based alarms and location triggers, and calendar recurrence rules, are read-only; configure them in Reminders.app or Calendar.app. Reminder repeat rules can be set with `recurrence` and removed with `clearRecurrence`. Read tools preserve these values in structured records when the underlying app provides them.
+> Reminder time-based alarms and location triggers, and calendar recurrence rules, are read-only; configure them in Reminders.app or Calendar.app. A reminder due time does not guarantee a notification. Explicit reminder alarm write arguments are rejected rather than silently ignored. Move an existing reminder between lists in Reminders.app; deleting and recreating it can lose metadata. Reminder repeat rules can be set with `recurrence` and removed with `clearRecurrence`. Read tools preserve these values in structured records when the underlying app provides them.
 
 ## Write confirmation and untrusted data
 

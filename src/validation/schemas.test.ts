@@ -948,6 +948,19 @@ describe('ValidationSchemas', () => {
     });
 
     describe('Reminders schema alignment (event CLI subset)', () => {
+      it.each([
+        { alarms: [0] },
+        { addAlarms: [15] },
+        { clearAlarms: true },
+      ])('rejects unsupported time-based alarm writes: %j', (fields) => {
+        expect(() =>
+          CreateReminderSchema.parse({ title: 'Notify me', ...fields }),
+        ).toThrow(/Time-based reminder alarms are not supported/);
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'rem-1', ...fields }),
+        ).toThrow(/Time-based reminder alarms are not supported/);
+      });
+
       it('CreateReminderSchema keeps the fields event reminders create accepts', () => {
         const parsed = CreateReminderSchema.parse({
           title: 'Aligned reminder',
@@ -966,10 +979,9 @@ describe('ValidationSchemas', () => {
         expect(parsed.subtasks).toEqual(['Step 1']);
       });
 
-      it('CreateReminderSchema silently strips dropped fields (alarms, recurrence, locationTrigger, startDate, location, completed)', () => {
+      it('CreateReminderSchema strips other unsupported fields (recurrence, locationTrigger, startDate, location, completed)', () => {
         const parsed = CreateReminderSchema.parse({
           title: 'Trimmed',
-          alarms: [{ relativeOffset: -900 }],
           recurrenceRules: [{ frequency: 'weekly', interval: 1 }],
           locationTrigger: {
             title: 'Office',
@@ -982,7 +994,6 @@ describe('ValidationSchemas', () => {
           completed: true,
         }) as Record<string, unknown>;
 
-        expect(parsed.alarms).toBeUndefined();
         expect(parsed.recurrenceRules).toBeUndefined();
         expect(parsed.locationTrigger).toBeUndefined();
         expect(parsed.startDate).toBeUndefined();
@@ -1009,12 +1020,10 @@ describe('ValidationSchemas', () => {
         expect(parsed.removeTags).toEqual(['todo']);
       });
 
-      it('UpdateReminderSchema silently strips dropped fields (alarms, recurrence, locationTrigger, location, completionDate)', () => {
+      it('UpdateReminderSchema strips other unsupported fields (recurrence, locationTrigger, location, completionDate)', () => {
         const parsed = UpdateReminderSchema.parse({
           id: 'rem-1',
-          alarms: [{ absoluteDate: '2024-01-15T10:15:00Z' }],
           recurrenceRules: [{ frequency: 'monthly', interval: 1 }],
-          clearAlarms: true,
           locationTrigger: {
             title: 'Office',
             latitude: 1,
@@ -1027,9 +1036,7 @@ describe('ValidationSchemas', () => {
         }) as Record<string, unknown>;
 
         for (const field of [
-          'alarms',
           'recurrenceRules',
-          'clearAlarms',
           'locationTrigger',
           'clearLocationTrigger',
           'location',

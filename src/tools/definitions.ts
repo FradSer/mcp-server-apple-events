@@ -18,7 +18,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'reminders_tasks',
     description:
-      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. Alarms and location-based triggers are read-only via this tool; configure them in Reminders.app.',
+      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. Alarms and location-based triggers are read-only via this tool; configure them in Reminders.app. A due time alone does not guarantee a notification.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -67,7 +67,8 @@ export const TOOLS: Tool[] = [
         },
         targetList: {
           type: 'string',
-          description: 'The name of the list for create or update operations.',
+          description:
+            'List name for create. For update, only the existing list is accepted; move the existing reminder in Reminders.app.',
         },
         recurrence: {
           type: 'object',

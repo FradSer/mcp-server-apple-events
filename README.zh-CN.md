@@ -118,6 +118,8 @@ Settings → Tools → "+"，然后：
 
 若出现 `Failed to read calendar events`，在 `系统设置 > 隐私与安全性 > 日历` 中为调用方开启 **Full Calendar Access**。若没有弹窗，请确认宿主支持 EventKit 权限并声明用途说明，然后重启宿主再试。AppleScript 自动化授权与 EventKit 日历、提醒事项授权相互独立。
 
+如果提醒事项可用，但日历直接被拒绝且没有弹窗，请在「控制台」查看失败调用附近的 `AUTHREQ_ATTRIBUTION` 或 `kTCCServiceCalendar`，确认 macOS TCC 标记的 **responsible** 进程。在报告的 Claude Desktop 环境中，该进程是启用了 Hardened Runtime 的 Node 可执行文件，而非 `bin/event`。若该进程缺少 [Calendars entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.personal-information.calendars)，系统可能不会提供授权入口。请改用支持「完整日历访问」的宿主或运行时，从同一个宿主授权。不要反复重置 TCC、重新签名 Node 或关闭 Hardened Runtime。见 [#167](https://github.com/FradSer/mcp-server-apple-events/issues/167)。
+
 ### 从责任转移辅助程序升级
 
 重新安装软件包以移除旧的 `bin/event-disclaim` 文件。对于源码检出，请先删除这个生成文件再重新构建。在 `系统设置 > 隐私与安全性 > 提醒事项 / 日历` 中撤销旧的 `event` 授权，然后为需要的各个宿主单独授权。更新服务器无法撤销现有 macOS 授权，也无法移除其他位置安装的旧副本。
@@ -153,7 +155,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 服务器处理自然语言请求，与 Apple 原生提醒事项和日历应用交互，并返回格式化结果。
 
-> alarms、重复规则与位置触发器在本服务器中是只读的——请在 Reminders.app / Calendar.app 中配置。它们仍会出现在读取结果中并带有视觉指示器。
+> 提醒事项的时间闹钟和位置触发器为只读字段，请在「提醒事项」中设置。到期时间不保证会发通知；显式写入时间闹钟的参数会被拒绝，不会被静默忽略。跨列表请移动原提醒，避免删除重建而丢失元数据。
 
 ## 写入确认与不可信数据
 
