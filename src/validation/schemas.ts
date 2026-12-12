@@ -527,6 +527,20 @@ export const ReminderRecurrenceSchema = z
     }
   });
 
+// A successful due-date write must not imply the requested notification exists.
+const unsupportedReminderAlarm = z
+  .never({
+    invalid_type_error:
+      'Time-based reminder alarms are not supported. Set the alarm in Reminders.app.',
+  })
+  .optional();
+
+const UnsupportedReminderAlarmFields = {
+  alarms: unsupportedReminderAlarm,
+  addAlarms: unsupportedReminderAlarm,
+  clearAlarms: unsupportedReminderAlarm,
+};
+
 /** Fields accepted by `event reminders create`. */
 const BaseReminderFields = {
   title: SafeTextSchema,
@@ -546,7 +560,11 @@ export const SafeIdSchema = z.string().min(1, 'ID cannot be empty');
  * Tool-specific validation schemas
  */
 export const CreateReminderSchema = z
-  .object({ ...BaseReminderFields, clearRecurrence: z.boolean().optional() })
+  .object({
+    ...BaseReminderFields,
+    ...UnsupportedReminderAlarmFields,
+    clearRecurrence: z.boolean().optional(),
+  })
   .superRefine((value, ctx) => {
     if (value.clearRecurrence === true) {
       ctx.addIssue({
@@ -599,6 +617,7 @@ export const ReadRemindersSchema = z
 /** Fields accepted by `event reminders update`. */
 export const UpdateReminderSchema = z
   .object({
+    ...UnsupportedReminderAlarmFields,
     id: SafeIdSchema,
     title: SafeTextSchema.optional(),
     startDate: SafeDateSchema,

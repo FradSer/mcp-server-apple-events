@@ -150,6 +150,29 @@ describe('MCP Server E2E Tests', () => {
   });
 
   describe('Error Handling', () => {
+    it('rejects a time-based reminder alarm before looking up the reminder', async () => {
+      const result = await client.callTool({
+        name: 'reminders_tasks',
+        arguments: {
+          action: 'update',
+          id: 'missing-reminder-e2e-fixture',
+          alarms: [0],
+        },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'text',
+            text: expect.stringContaining(
+              'Time-based reminder alarms are not supported',
+            ),
+          }),
+        ]),
+      );
+    });
+
     it('should handle invalid tool names gracefully with isError flag', async () => {
       const result = await client.callTool({
         name: 'invalid_tool_name',

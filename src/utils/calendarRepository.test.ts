@@ -64,6 +64,7 @@ const eventFixture = (overrides: Partial<EventJSON> = {}): EventJSON =>
 describe('CalendarRepository (event CLI backend)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockJson.mockReset();
   });
 
   describe('findEventById', () => {
@@ -413,11 +414,25 @@ describe('CalendarRepository (event CLI backend)', () => {
       ]);
     });
 
-    it('returns an empty array when EventKit reports no calendar', async () => {
-      mockJson.mockResolvedValueOnce([]);
+    it('retries a transient empty catalog without losing a shared calendar', async () => {
+      mockJson
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          { id: 'cal-1', title: 'Shared', source: 'iCloud' },
+        ]);
+
+      await expect(calendarRepository.findAllCalendars()).resolves.toEqual([
+        { id: 'Shared', title: 'Shared', source: 'iCloud' },
+      ]);
+      expect(mockJson).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns an empty array after one empty catalog retry', async () => {
+      mockJson.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
       const result = await calendarRepository.findAllCalendars();
       expect(result).toEqual([]);
+      expect(mockJson).toHaveBeenCalledTimes(2);
     });
   });
 

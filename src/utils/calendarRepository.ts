@@ -25,6 +25,7 @@ import {
   toDateOnly,
 } from './dateUtils.js';
 import { CliUserError } from './errorHandling.js';
+import { readEventCatalog } from './eventCatalog.js';
 import { executeEventCliJson, executeEventCliPlain } from './eventCli.js';
 import { toEventDateISO } from './eventDateTime.js';
 import { addArg, addOptionalArg, nullToUndefined } from './helpers.js';
@@ -288,7 +289,7 @@ class CalendarRepository implements ICalendarRepository {
    * two same-named calendars apart.
    */
   async findAllCalendars(): Promise<Calendar[]> {
-    const calendars = await executeEventCliJson<CalendarJSON[]>([
+    const calendars = await readEventCatalog<CalendarJSON>([
       'calendar',
       'calendars',
       '--json',

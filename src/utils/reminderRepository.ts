@@ -33,6 +33,7 @@ import {
   toDateOnly,
 } from './dateUtils.js';
 import { CliUserError } from './errorHandling.js';
+import { readEventCatalog } from './eventCatalog.js';
 import { executeEventCliJson, executeEventCliPlain } from './eventCli.js';
 import {
   addArg,
@@ -342,7 +343,7 @@ class ReminderRepository implements IReminderRepository {
   }
 
   async findAllLists(): Promise<ReminderList[]> {
-    const lists = await executeEventCliJson<ListJSON[]>([
+    const lists = await readEventCatalog<ListJSON>([
       'reminders',
       'lists',
       'list',
@@ -410,7 +411,7 @@ class ReminderRepository implements IReminderRepository {
    * through `lists list` whenever a caller targets a list by name.
    */
   private async resolveListIdByName(name: string): Promise<string> {
-    const lists = await executeEventCliJson<ListJSON[]>([
+    const lists = await readEventCatalog<ListJSON>([
       'reminders',
       'lists',
       'list',
