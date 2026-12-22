@@ -524,6 +524,39 @@ describe('Tool Handlers', () => {
       });
     });
 
+    it('forwards a same-list targetList together with another edit', async () => {
+      mockReminderRepository.updateReminder.mockResolvedValue({
+        id: 'rem-same',
+        title: 'Renamed',
+        isCompleted: false,
+        list: 'Work',
+        notes: null,
+        url: null,
+        dueDate: null,
+        priority: 0,
+        locationTrigger: null,
+      });
+
+      const result = await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-same',
+        targetList: 'Work',
+        title: 'Renamed',
+      });
+
+      expect(result.isError).toBe(false);
+      expect(mockReminderRepository.updateReminder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'rem-same',
+          list: 'Work',
+          newTitle: 'Renamed',
+        }),
+      );
+      expect(result.structuredContent).toMatchObject({
+        records: [{ id: 'rem-same', list: 'Work' }],
+      });
+    });
+
     it.each([
       { alarms: [0, 60] },
       { addAlarms: [15] },
