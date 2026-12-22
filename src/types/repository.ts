@@ -155,6 +155,7 @@ export interface CreateReminderData {
   dueDate?: string;
   priority?: number;
   recurrence?: ReminderRecurrenceInput;
+  alarms?: number[] | undefined;
 }
 
 /** Fields accepted by `event reminders update`. */
@@ -169,6 +170,10 @@ export interface UpdateReminderData {
   priority?: number;
   recurrence?: ReminderRecurrenceInput;
   clearRecurrence?: boolean;
+  list?: string | undefined;
+  alarms?: number[] | undefined;
+  addAlarms?: number[] | undefined;
+  clearAlarms?: boolean | undefined;
 }
 
 /**

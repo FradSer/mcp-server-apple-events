@@ -294,6 +294,9 @@ export interface RemindersToolArgs extends BaseToolArgs {
   completed?: boolean; // update only
   recurrence?: ReminderRecurrenceInput;
   clearRecurrence?: boolean; // update only
+  alarms?: number[]; // minutes before the due date
+  addAlarms?: number[]; // update only
+  clearAlarms?: boolean; // update only
   priority?: number; // 0=none, 1=high, 5=medium, 9=low
   // Tag / subtask payload (TS-managed in the notes field)
   tags?: string[];

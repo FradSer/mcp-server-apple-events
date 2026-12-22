@@ -150,13 +150,14 @@ describe('MCP Server E2E Tests', () => {
   });
 
   describe('Error Handling', () => {
-    it('rejects a time-based reminder alarm before looking up the reminder', async () => {
+    it('rejects conflicting alarm modes before looking up the reminder', async () => {
       const result = await client.callTool({
         name: 'reminders_tasks',
         arguments: {
           action: 'update',
           id: 'missing-reminder-e2e-fixture',
           alarms: [0],
+          clearAlarms: true,
         },
       });
 
@@ -166,7 +167,7 @@ describe('MCP Server E2E Tests', () => {
           expect.objectContaining({
             type: 'text',
             text: expect.stringContaining(
-              'Time-based reminder alarms are not supported',
+              'Choose only one of alarms, addAlarms, or clearAlarms.',
             ),
           }),
         ]),

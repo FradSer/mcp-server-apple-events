@@ -36,6 +36,7 @@ import { CliUserError } from './errorHandling.js';
 import { readEventCatalog } from './eventCatalog.js';
 import { executeEventCliJson, executeEventCliPlain } from './eventCli.js';
 import {
+  addAlarmUpdateArgs,
   addArg,
   addOptionalArg,
   addOptionalNumberArg,
@@ -361,6 +362,9 @@ class ReminderRepository implements IReminderRepository {
     addOptionalArg(args, '--due', toCliDate(data.dueDate));
     addOptionalNumberArg(args, '--priority', data.priority);
     addRecurrenceArgs(args, data.recurrence);
+    for (const minutes of data.alarms ?? []) {
+      addArg(args, '--alarm', String(minutes));
+    }
     // Skip the AdvancedReminderEdit Shortcut path — tags / subtasks live in
     // the notes field (see tagUtils / subtaskUtils).
     args.push('--no-shortcuts', '--json');
@@ -368,11 +372,10 @@ class ReminderRepository implements IReminderRepository {
   }
 
   async updateReminder(data: UpdateReminderData): Promise<ReminderJSON> {
-    // Cross-list moves are rejected by the handler, which shares its
-    // `findReminderById` fetch with the notes-rebuild path.
     const args: string[] = ['reminders', 'update'];
     addArg(args, '--id', data.id);
     addOptionalArg(args, '--title', data.newTitle);
+    addOptionalArg(args, '--list', data.list);
     addOptionalArg(args, '--notes', data.notes);
     addOptionalArg(args, '--url', data.url);
     addOptionalArg(args, '--due', toCliDate(data.dueDate));
@@ -385,6 +388,7 @@ class ReminderRepository implements IReminderRepository {
     if (data.clearRecurrence) {
       args.push('--clear-recurrence');
     }
+    addAlarmUpdateArgs(args, data);
     args.push('--no-shortcuts', '--json');
     return executeEventCliJson<ReminderJSON>(args);
   }

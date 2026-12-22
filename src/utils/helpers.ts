@@ -90,3 +90,27 @@ export function bufferToString(data?: string | Buffer | null): string | null {
 export function formatMultilineNotes(notes: string): string {
   return notes.replace(/\n/g, '\n    ');
 }
+
+/**
+ * Appends the alarm flags shared by `event reminders update` and
+ * `event calendar update`. An empty `alarms` array clears, like `clearAlarms`.
+ */
+export function addAlarmUpdateArgs(
+  args: string[],
+  data: {
+    alarms?: number[] | undefined;
+    addAlarms?: number[] | undefined;
+    clearAlarms?: boolean | undefined;
+  },
+): void {
+  if (data.clearAlarms || data.alarms?.length === 0) {
+    args.push('--clear-alarms');
+  } else {
+    for (const minutes of data.alarms ?? []) {
+      addArg(args, '--alarm', String(minutes));
+    }
+  }
+  for (const minutes of data.addAlarms ?? []) {
+    addArg(args, '--add-alarm', String(minutes));
+  }
+}
