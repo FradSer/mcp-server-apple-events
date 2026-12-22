@@ -155,7 +155,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 服务器处理自然语言请求，与 Apple 原生提醒事项和日历应用交互，并返回格式化结果。
 
-> 提醒事项的时间闹钟和位置触发器为只读字段，请在「提醒事项」中设置。到期时间不保证会发通知；显式写入时间闹钟的参数会被拒绝，不会被静默忽略。跨列表请移动原提醒，避免删除重建而丢失元数据。
+> 带时间的提醒事项只有设置了 `alarms` 才会发通知：数值为到期时间之前的分钟数，`[0]` 表示到期时通知。闹钟要求到期日期包含时间。更新时，`alarms` 替换时间闹钟，`addAlarms` 追加，`clearAlarms` 清除。更新时设置 `targetList` 可将提醒移到其他列表；部分系统和共享列表会为移动后的提醒分配新 ID，请使用返回的 ID。位置触发器为只读字段，请在「提醒事项」中设置。
 
 ## 写入确认与不可信数据
 
@@ -184,7 +184,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 | 工具 | 操作 | 说明 |
 | --- | --- | --- |
-| `reminders_tasks` | `read`、`create`、`update`、`delete` | 优先级、标签、子任务。`startDate` 通过 `update` 设置，`create` 不可用。不支持跨列表搬移。 |
+| `reminders_tasks` | `read`、`create`、`update`、`delete` | 优先级、标签、子任务、闹钟、跨列表移动。`startDate` 通过 `update` 设置，`create` 不可用。 |
 | `reminders_subtasks` | `read`、`create`、`update`、`delete`、`toggle`、`reorder` | 存储在备注字段中（Reminders.app 中人类可读）。 |
 | `reminders_lists` | `read`、`create`、`update`、`delete` | 通过 `name` → `newName` 重命名。 |
 | `calendar_events` | `read`、`create`、`update`、`delete` | 读取时，`startDate` 和 `endDate` 是事件 `timeZone` 中的墙上时间；定时事件还会在时区可唯一解析时提供 UTC 时间戳 `startDateISO` 和 `endDateISO`。安排或比较事件时请使用 ISO 字段。全天事件不提供这两个字段。All-day 由日期格式推断。不支持跨日历搬移。`span` 限定循环事件删除范围。`attendees`（update）邀请与会者；`occurrenceDate`（delete）排除循环序列中的单次实例——两者都需要额外配置，见[与会者与单次实例](#与会者与单次实例)。 |
@@ -273,7 +273,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 `url` 字段存储在原生 `url` 属性中（可通过 Reminders.app 详情视图的 "i" 图标查看），同时以结构化 `URLs:` 块追加到备注中，便于解析与多 URL 支持。URL 接受任意合法 URI scheme（`http`、`https`、`mailto`、`tel`、`obsidian`、`shortcuts` 等）；`file`、`javascript`、`data` 等危险 scheme 会被拒绝，http(s) 主机名会经过 SSRF 黑名单校验。
 
-> **只读字段**：alarms、重复规则、位置触发器、structured location、calendar 的 `url`/`availability`/`isAllDay` 以及跨日历搬移无法通过本服务器写入——它们原样来自 Reminders.app / Calendar.app 中配置的值。完整移除字段表与替代方案见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
+> **只读字段**：提醒事项的位置触发器、日历重复规则、structured location、`isAllDay` 以及跨日历搬移无法通过本服务器写入——它们原样来自 Reminders.app / Calendar.app 中配置的值。提醒事项与日历事件的闹钟，以及日历事件的 `url`/`availability`，可通过 create/update 设置。完整移除字段表与替代方案见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
 
 ## 结构化提示库
 

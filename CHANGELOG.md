@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Reminder alarms are writable** — `reminders_tasks` accepts `alarms` (minutes before the due date, `0` = at the due time) on create and update, plus `addAlarms` and `clearAlarms` on update. A timed reminder does not notify without an alarm.
+- **Reminders can move between lists** — `targetList` on update now moves the reminder. A move may change the reminder's ID, so use the returned one.
+
 ## [1.6.2] - 2026-10-23
 
 ### Added

@@ -113,6 +113,27 @@ describe('Tools Definitions', () => {
       expect(frequency.description).toMatch(/case-insensitive/i);
     });
 
+    it('advertises writable reminder alarms and list moves', () => {
+      const tool = TOOLS.find((t) => t.name === 'reminders_tasks');
+      const properties = tool?.inputSchema.properties as Record<
+        string,
+        { description: string }
+      >;
+      expect(tool?.description).toMatch(
+        /does not notify unless `alarms` is set/,
+      );
+      expect(tool?.description).toContain(
+        'pass alarms: [0] (at the due time) whenever the user expects a notification.',
+      );
+      expect(tool?.description).toMatch(
+        /Location-based triggers are read-only/,
+      );
+      expect(properties).toHaveProperty('alarms');
+      expect(properties).toHaveProperty('addAlarms');
+      expect(properties).toHaveProperty('clearAlarms');
+      expect(properties.targetList?.description).toMatch(/returned id/i);
+    });
+
     it('exposes the remaining unsupported fields as read-only or absent', () => {
       const remindersTool = TOOLS.find(
         (tool) => tool.name === 'reminders_tasks',
@@ -121,8 +142,6 @@ describe('Tools Definitions', () => {
       for (const removed of [
         'completionDate',
         'location',
-        'alarms',
-        'clearAlarms',
         'recurrenceRules',
         'locationTrigger',
         'clearLocationTrigger',

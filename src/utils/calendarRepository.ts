@@ -28,7 +28,12 @@ import { CliUserError } from './errorHandling.js';
 import { readEventCatalog } from './eventCatalog.js';
 import { executeEventCliJson, executeEventCliPlain } from './eventCli.js';
 import { toEventDateISO } from './eventDateTime.js';
-import { addArg, addOptionalArg, nullToUndefined } from './helpers.js';
+import {
+  addAlarmUpdateArgs,
+  addArg,
+  addOptionalArg,
+  nullToUndefined,
+} from './helpers.js';
 import { parseReminderDueDate } from './reminderDateParser.js';
 
 const DEFAULT_READ_WINDOW_DAYS = 14;
@@ -374,16 +379,7 @@ class CalendarRepository implements ICalendarRepository {
       addOptionalArg(args, '--url', data.url);
     }
     addOptionalArg(args, '--availability', data.availability);
-    if (data.clearAlarms || data.alarms?.length === 0) {
-      args.push('--clear-alarms');
-    } else {
-      for (const minutes of data.alarms ?? []) {
-        addArg(args, '--alarm', String(minutes));
-      }
-    }
-    for (const minutes of data.addAlarms ?? []) {
-      addArg(args, '--add-alarm', String(minutes));
-    }
+    addAlarmUpdateArgs(args, data);
     args.push('--json');
     return normalizeEventJSON(await executeEventCliJson<EventJSON>(args));
   }

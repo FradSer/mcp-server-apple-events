@@ -18,7 +18,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'reminders_tasks',
     description:
-      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. Alarms and location-based triggers are read-only via this tool; configure them in Reminders.app. A due time alone does not guarantee a notification.',
+      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. A timed reminder does not notify unless `alarms` is set; pass alarms: [0] (at the due time) whenever the user expects a notification. Reminders can be moved between lists. Location-based triggers are read-only via this tool; configure them in Reminders.app.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -68,7 +68,7 @@ export const TOOLS: Tool[] = [
         targetList: {
           type: 'string',
           description:
-            'List name for create. For update, only the existing list is accepted; move the existing reminder in Reminders.app.',
+            'List name for create. On update, moves the reminder to this list. A move may give the reminder a new ID on some systems, so use the returned id afterwards.',
         },
         recurrence: {
           type: 'object',
@@ -129,6 +129,23 @@ export const TOOLS: Tool[] = [
           type: 'boolean',
           description:
             'Remove the repeat rule (update only). Cannot be true when recurrence is supplied.',
+        },
+        alarms: {
+          type: 'array',
+          items: { type: 'integer', minimum: 0 },
+          description:
+            'Notification times, in minutes before the due date; [0] notifies at the due time. Without alarms a timed reminder does not notify. Needs a due date with a time. Create sets these alarms; update replaces all time-based alarms. On update, use an empty array or clearAlarms=true to remove them. Location alarms are not changed.',
+        },
+        addAlarms: {
+          type: 'array',
+          items: { type: 'integer', minimum: 0 },
+          description:
+            'Update only. Append these minutes-before-due alarms without removing existing alarms. Needs a due date with a time.',
+        },
+        clearAlarms: {
+          type: 'boolean',
+          description:
+            'Update only. Remove all time-based alarms; location alarms are not changed.',
         },
         // Read filters
         filterList: {

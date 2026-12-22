@@ -948,17 +948,93 @@ describe('ValidationSchemas', () => {
     });
 
     describe('Reminders schema alignment (event CLI subset)', () => {
+      it('keeps create alarms for a timed due date', () => {
+        const parsed = CreateReminderSchema.parse({
+          title: 'Notify me',
+          dueDate: '2027-01-15 10:00:00',
+          alarms: [0, 60],
+        });
+        expect(parsed.alarms).toEqual([0, 60]);
+      });
+
+      it.each([
+        { alarms: [-1] },
+        { alarms: [1.5] },
+        { addAlarms: [-5] },
+      ])('rejects non-integer or negative alarm minutes: %j', (fields) => {
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'rem-1', ...fields }),
+        ).toThrow();
+      });
+
+      it.each([
+        { addAlarms: [15] },
+        { addAlarms: [] },
+        { clearAlarms: true },
+      ])('rejects update-only alarm fields on create: %j', (fields) => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'Notify me',
+            dueDate: '2027-01-15 10:00:00',
+            ...fields,
+          }),
+        ).toThrow(/only supported on update/);
+      });
+
+      it.each([
+        undefined,
+        '2027-01-15',
+      ])('rejects create alarms when dueDate is %s', (dueDate) => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'Notify me',
+            dueDate,
+            alarms: [0],
+          }),
+        ).toThrow(/need a due date with a time/);
+      });
+
+      it('allows an empty create alarms array without a due time', () => {
+        expect(() =>
+          CreateReminderSchema.parse({ title: 'Quiet', alarms: [] }),
+        ).not.toThrow();
+      });
+
       it.each([
         { alarms: [0] },
         { addAlarms: [15] },
-        { clearAlarms: true },
-      ])('rejects unsupported time-based alarm writes: %j', (fields) => {
+      ])('rejects update %j with a date-only dueDate', (fields) => {
         expect(() =>
-          CreateReminderSchema.parse({ title: 'Notify me', ...fields }),
-        ).toThrow(/Time-based reminder alarms are not supported/);
+          UpdateReminderSchema.parse({
+            id: 'rem-1',
+            dueDate: '2027-01-15',
+            ...fields,
+          }),
+        ).toThrow(/need a due date with a time/);
+      });
+
+      it.each([
+        { alarms: [0] },
+        { addAlarms: [15] },
+        { alarms: [], dueDate: '2027-01-15' },
+        { addAlarms: [], dueDate: '2027-01-15' },
+        { clearAlarms: true, dueDate: '2027-01-15' },
+        { alarms: [0], dueDate: '2027-01-15T10:00:00Z' },
+        { alarms: [0], clearAlarms: false },
+      ])('accepts update alarm fields: %j', (fields) => {
+        expect(
+          UpdateReminderSchema.parse({ id: 'rem-1', ...fields }),
+        ).toMatchObject(fields);
+      });
+
+      it.each([
+        { alarms: [0], addAlarms: [15] },
+        { alarms: [], clearAlarms: true },
+        { addAlarms: [15], clearAlarms: true },
+      ])('rejects more than one alarm mode: %j', (fields) => {
         expect(() =>
           UpdateReminderSchema.parse({ id: 'rem-1', ...fields }),
-        ).toThrow(/Time-based reminder alarms are not supported/);
+        ).toThrow(/Choose only one of alarms, addAlarms, or clearAlarms\./);
       });
 
       it('CreateReminderSchema keeps the fields event reminders create accepts', () => {

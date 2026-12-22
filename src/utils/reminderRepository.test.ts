@@ -9,9 +9,8 @@
  *               set, including reminder recurrence rules.
  *   - lists    → `event reminders lists list|create|update|delete` with
  *               name→id resolution for update/delete.
- *   - guards   → cross-list moves must surface a clean `CliUserError`
- *               instead of silently dropping the change (un-completing is
- *               supported by the CLI and passes straight through).
+ *   - alarms   → minutes-before-due flags and list moves on update
+ *               (un-completing passes straight through).
  */
 
 import type { Reminder, ReminderList } from '../types/index.js';
@@ -659,12 +658,87 @@ describe('ReminderRepository (event CLI backend)', () => {
       expect(callArgs).not.toContain('--completed');
     });
 
-    // The cross-list move guard lives in handleUpdateReminder
-    // (src/tools/handlers/reminderHandlers.ts) so the handler's existing
-    // findReminderById fetch is shared with the notes-rebuild path; see
-    // handlers.test.ts for coverage. Un-completing (`--completed false`) is
+    // Un-completing (`--completed false`) is
     // supported by the `event` CLI since v0.5.0 (commit 564bd4b) — the test
     // above pins the value-passing contract.
+  });
+
+  describe('alarms and list moves', () => {
+    const argv = (): string[] => mockJson.mock.calls[0]?.[0] ?? [];
+    const optionValues = (flag: string): string[] =>
+      argv()
+        .filter((arg) => arg.startsWith(`${flag}=`))
+        .map((arg) => arg.slice(flag.length + 1));
+
+    it('repeats --alarm on create', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.createReminder({
+        title: 'Notify',
+        dueDate: '2027-01-15 10:00:00',
+        alarms: [0, 60],
+      });
+
+      expect(optionValues('--alarm')).toEqual(['0', '60']);
+    });
+
+    it('repeats --alarm on update to replace alarms', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({
+        id: 'rem-1',
+        alarms: [0, 60],
+      });
+
+      expect(optionValues('--alarm')).toEqual(['0', '60']);
+      expect(argv()).not.toContain('--clear-alarms');
+    });
+
+    it.each([
+      { alarms: [] },
+      { clearAlarms: true },
+    ])('sends --clear-alarms for %j', async (fields) => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({ id: 'rem-1', ...fields });
+
+      expect(argv()).toContain('--clear-alarms');
+      expect(optionValues('--alarm')).toEqual([]);
+    });
+
+    it('repeats --add-alarm to append', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({
+        id: 'rem-1',
+        addAlarms: [5, 20],
+      });
+
+      expect(optionValues('--add-alarm')).toEqual(['5', '20']);
+      expect(argv()).not.toContain('--clear-alarms');
+    });
+
+    it('sends --list and returns the id the CLI reports', async () => {
+      mockJson.mockResolvedValueOnce(
+        reminderFixture({ id: 'rem-new-id', list: 'Personal' }),
+      );
+
+      const result = await reminderRepository.updateReminder({
+        id: 'rem-1',
+        list: 'Personal',
+      });
+
+      expect(optionValues('--list')).toEqual(['Personal']);
+      expect(result.id).toBe('rem-new-id');
+    });
+
+    it('sends no alarm or list flags when none are given', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({ id: 'rem-1' });
+
+      expect(argv().join(' ')).not.toMatch(/alarm|--list/);
+    });
   });
 
   // The `dueDate` and `startDate` tool schemas advertise more shapes than the

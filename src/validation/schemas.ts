@@ -477,6 +477,8 @@ const PositiveRecurrenceInteger = z
   .min(1)
   .max(Number.MAX_SAFE_INTEGER);
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export const ReminderRecurrenceSchema = z
   .object({
     frequency: z
@@ -485,7 +487,7 @@ export const ReminderRecurrenceSchema = z
       .pipe(z.enum(['daily', 'weekly', 'monthly', 'yearly'])),
     interval: PositiveRecurrenceInteger.optional(),
     endDate: SafeDateSchema.refine(
-      (value) => value === undefined || /^\d{4}-\d{2}-\d{2}$/.test(value),
+      (value) => value === undefined || DATE_ONLY_PATTERN.test(value),
       'Recurrence endDate must use YYYY-MM-DD',
     ),
     occurrenceCount: PositiveRecurrenceInteger.optional(),
@@ -527,18 +529,37 @@ export const ReminderRecurrenceSchema = z
     }
   });
 
-// A successful due-date write must not imply the requested notification exists.
-const unsupportedReminderAlarm = z
-  .never({
-    invalid_type_error:
-      'Time-based reminder alarms are not supported. Set the alarm in Reminders.app.',
-  })
-  .optional();
+// The CLI counts alarm minutes back from the due time, so a date-only due
+// date leaves nothing to count from.
+const ALARM_NEEDS_DUE_TIME =
+  "Alarms need a due date with a time; set dueDate as 'YYYY-MM-DD HH:mm:ss'";
 
-const UnsupportedReminderAlarmFields = {
-  alarms: unsupportedReminderAlarm,
-  addAlarms: unsupportedReminderAlarm,
-  clearAlarms: unsupportedReminderAlarm,
+function checkAlarmModes(
+  value: {
+    alarms?: number[] | undefined;
+    addAlarms?: number[] | undefined;
+    clearAlarms?: boolean | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const alarmModes = [
+    value.alarms !== undefined,
+    value.addAlarms !== undefined,
+    value.clearAlarms === true,
+  ].filter(Boolean).length;
+  if (alarmModes > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['alarms'],
+      message: 'Choose only one of alarms, addAlarms, or clearAlarms.',
+    });
+  }
+}
+
+const ReminderAlarmFields = {
+  alarms: AlarmMinutesSchema.optional(),
+  addAlarms: AlarmMinutesSchema.optional(),
+  clearAlarms: z.boolean().optional(),
 };
 
 /** Fields accepted by `event reminders create`. */
@@ -562,10 +583,27 @@ export const SafeIdSchema = z.string().min(1, 'ID cannot be empty');
 export const CreateReminderSchema = z
   .object({
     ...BaseReminderFields,
-    ...UnsupportedReminderAlarmFields,
+    ...ReminderAlarmFields,
     clearRecurrence: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.addAlarms !== undefined || value.clearAlarms === true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['alarms'],
+        message: 'addAlarms and clearAlarms are only supported on update',
+      });
+    }
+    if (
+      value.alarms?.length &&
+      (value.dueDate === undefined || DATE_ONLY_PATTERN.test(value.dueDate))
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dueDate'],
+        message: ALARM_NEEDS_DUE_TIME,
+      });
+    }
     if (value.clearRecurrence === true) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -617,7 +655,7 @@ export const ReadRemindersSchema = z
 /** Fields accepted by `event reminders update`. */
 export const UpdateReminderSchema = z
   .object({
-    ...UnsupportedReminderAlarmFields,
+    ...ReminderAlarmFields,
     id: SafeIdSchema,
     title: SafeTextSchema.optional(),
     startDate: SafeDateSchema,
@@ -639,6 +677,19 @@ export const UpdateReminderSchema = z
         code: z.ZodIssueCode.custom,
         path: ['clearRecurrence'],
         message: 'Use either recurrence or clearRecurrence, not both',
+      });
+    }
+    checkAlarmModes(value, ctx);
+    // Without a dueDate in this call, the CLI checks the stored one.
+    if (
+      (value.alarms?.length || value.addAlarms?.length) &&
+      value.dueDate !== undefined &&
+      DATE_ONLY_PATTERN.test(value.dueDate)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dueDate'],
+        message: ALARM_NEEDS_DUE_TIME,
       });
     }
   });
@@ -723,20 +774,7 @@ export const UpdateCalendarEventSchema = z
     availability: WritableAvailabilitySchema,
     attendees: AttendeesSchema,
   })
-  .superRefine((value, ctx) => {
-    const alarmModes = [
-      value.alarms !== undefined,
-      value.addAlarms !== undefined,
-      value.clearAlarms === true,
-    ].filter(Boolean).length;
-    if (alarmModes > 1) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['alarms'],
-        message: 'Choose only one of alarms, addAlarms, or clearAlarms.',
-      });
-    }
-  });
+  .superRefine(checkAlarmModes);
 
 export const DeleteCalendarEventSchema = z.object({
   id: SafeIdSchema,
