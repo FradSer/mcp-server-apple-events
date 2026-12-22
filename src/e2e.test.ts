@@ -150,7 +150,7 @@ describe('MCP Server E2E Tests', () => {
   });
 
   describe('Error Handling', () => {
-    it('rejects conflicting alarm modes before looking up the reminder', async () => {
+    it('rejects conflicting alarm modes before reaching the CLI', async () => {
       const result = await client.callTool({
         name: 'reminders_tasks',
         arguments: {

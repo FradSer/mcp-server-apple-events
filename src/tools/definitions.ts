@@ -18,7 +18,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'reminders_tasks',
     description:
-      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. A timed reminder does not notify unless `alarms` is set; pass alarms [0] = at the due time whenever the user expects a notification. Reminders can be moved between lists. Location-based triggers are read-only via this tool; configure them in Reminders.app.',
+      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. A timed reminder does not notify unless `alarms` is set; pass alarms: [0] (at the due time) whenever the user expects a notification. Reminders can be moved between lists. Location-based triggers are read-only via this tool; configure them in Reminders.app.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -134,7 +134,7 @@ export const TOOLS: Tool[] = [
           type: 'array',
           items: { type: 'integer', minimum: 0 },
           description:
-            'Notification times, in minutes before the due date; [0] = at the due time. Without alarms a timed reminder does not notify. Needs a due date with a time. Create sets these alarms; update replaces all time-based alarms. On update, use an empty array or clearAlarms=true to remove them. Location alarms are not changed.',
+            'Notification times, in minutes before the due date; [0] notifies at the due time. Without alarms a timed reminder does not notify. Needs a due date with a time. Create sets these alarms; update replaces all time-based alarms. On update, use an empty array or clearAlarms=true to remove them. Location alarms are not changed.',
         },
         addAlarms: {
           type: 'array',

@@ -122,7 +122,9 @@ describe('Tools Definitions', () => {
       expect(tool?.description).toMatch(
         /does not notify unless `alarms` is set/,
       );
-      expect(tool?.description).toMatch(/\[0\] (means|=) at the due time/);
+      expect(tool?.description).toContain(
+        'pass alarms: [0] (at the due time) whenever the user expects a notification.',
+      );
       expect(tool?.description).toMatch(
         /Location-based triggers are read-only/,
       );
