@@ -11,6 +11,7 @@ import {
   getWeekEnd,
   getWeekStart,
 } from './dateUtils.js';
+import { toEventDateISO } from './eventDateTime.js';
 import { parseReminderDueDate } from './reminderDateParser.js';
 import { hasAllTags } from './tagUtils.js';
 
@@ -49,6 +50,14 @@ function createDateBoundaries(): DateBoundaries {
   return { today, tomorrow, dayAfterTomorrow, weekStart, weekEnd };
 }
 
+// Day filters use the stored wall date. A valid time in the reminder's
+// zone may be missing on the host during a daylight-saving transition.
+export function dueDateForDayFilter(value: string, zone?: string | null) {
+  const local = parseReminderDueDate(value);
+  if (local || !zone || !toEventDateISO(value, zone)) return local;
+  return parseReminderDueDate(value.slice(0, 10));
+}
+
 /**
  * Filters reminders based on due date criteria
  */
@@ -66,7 +75,7 @@ function filterRemindersByDate(
   return reminders.filter((reminder) => {
     if (!reminder.dueDate) return false;
 
-    const dueDate = parseReminderDueDate(reminder.dueDate);
+    const dueDate = dueDateForDayFilter(reminder.dueDate, reminder.timeZone);
     if (!dueDate) return false;
 
     switch (filter) {

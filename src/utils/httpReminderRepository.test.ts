@@ -144,6 +144,25 @@ describe('D1 reminder reads', () => {
     ).rejects.toThrow();
   });
 
+  it('retains a valid Tokyo due day across a gap on the filtering host', async () => {
+    const { repository } = fixture([
+      row({ timeZone: 'Asia/Tokyo', dueDate: '2026-03-08 02:30:00' }),
+    ]);
+    jest.useFakeTimers({ now: new Date(2026, 2, 8, 12) });
+    try {
+      const today = await repository.findReminders({ dueWithin: 'today' });
+      const window = await repository.findReminders({
+        startDate: '2026-03-08T02:00',
+        endDate: '2026-03-09',
+      });
+      expect(window).toHaveLength(1);
+      expect(today).toEqual(window);
+      expect(today[0]?.dueDate).toBe('2026-03-08 02:30:00');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('redacts only failed batch rows, never logs their data or uses a redaction for a write', async () => {
     const damaged = row({
       notes: 'corrupt',
@@ -231,6 +250,41 @@ describe('D1 reminder writes', () => {
     });
     expect(updated.startDate).toBe('2028-01-01');
     expect(updated.dueDate).toBe('2028-01-02 03:15:00');
+  });
+
+  it('keeps Tokyo wall times valid during the New York spring gap', async () => {
+    const { repository } = fixture([row({ timeZone: 'Asia/Tokyo' })]);
+    const updated = await repository.updateReminder({
+      id: 'r1',
+      startDate: '2026-03-08T02:15',
+      dueDate: '2026-03-08 02:30:00',
+    });
+    expect(updated).toMatchObject({
+      timeZone: 'Asia/Tokyo',
+      startDate: '2026-03-08 02:15:00',
+      dueDate: '2026-03-08 02:30:00',
+    });
+  });
+
+  it.each([
+    '2026-03-08T02:30',
+    '2026-11-01T01:30',
+  ])('rejects missing or repeated New York wall time %s before saving', async (dueDate) => {
+    const { repository, client } = fixture([
+      row({ timeZone: 'America/New_York' }),
+    ]);
+    await expect(
+      repository.updateReminder({ id: 'r1', dueDate }),
+    ).rejects.toThrow();
+    expect(client.push).not.toHaveBeenCalled();
+  });
+
+  it('checks the year after converting a timestamp to the reminder zone', async () => {
+    const { repository, client } = fixture([row({ timeZone: 'Asia/Tokyo' })]);
+    await expect(
+      repository.updateReminder({ id: 'r1', dueDate: '2100-12-31T19:00Z' }),
+    ).rejects.toThrow('Invalid reminder date.');
+    expect(client.push).not.toHaveBeenCalled();
   });
 
   it('creates the Swift shape and pushes only the encrypted representation', async () => {

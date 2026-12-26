@@ -14,6 +14,7 @@ import {
 import type { D1SyncClient } from './d1SyncClient.js';
 import {
   applyReminderFilters,
+  dueDateForDayFilter,
   prefilterReminderJsons,
   type ReminderFilters,
 } from './dateFiltering.js';
@@ -41,25 +42,27 @@ function unique<T>(matches: T[], kind: string): T {
   return match;
 }
 
-function checkedDate(value?: string) {
-  if (value === undefined) return undefined;
-  const date =
-    SafeDateSchema.safeParse(value).success && parseReminderDueDate(value);
-  if (!date || date.getFullYear() < 1900 || date.getFullYear() > 2100) {
+function validateDate(value?: string) {
+  if (value === undefined) return;
+  // A wall clock can be valid in the reminder's zone but skipped on the host.
+  // Check the calendar fields here and resolve the clock only in writeDate.
+  const year = Number(value.slice(0, 4));
+  if (!SafeDateSchema.safeParse(value).success || year < 1900 || year > 2100) {
     throw new CliUserError('Invalid reminder date.');
   }
-  return date;
 }
 
 // Swift stores a wall clock and its zone separately. An offset-bearing edit
 // must retain its instant even when the server and reminder zones differ.
 function writeDate(value?: string, timeZone?: string | null) {
-  const instant = checkedDate(value);
-  if (!instant || !value || value.length === 10) return value;
+  validateDate(value);
+  if (!value || value.length === 10) return value;
   const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const absolute = /(Z|[+-]\d{2}:?\d{2})$/.test(value);
-  let wall = toCliDate(value);
   if (absolute) {
+    const instant = parseReminderDueDate(value);
+    if (!instant) throw new CliUserError('Invalid reminder date.');
+    let wall: string;
     try {
       wall = new Intl.DateTimeFormat('sv-SE', {
         timeZone: zone,
@@ -74,14 +77,15 @@ function writeDate(value?: string, timeZone?: string | null) {
     } catch {
       throw new CliUserError('Invalid reminder time zone.');
     }
+    validateDate(wall);
+    if (toEventDateISO(wall, zone) === instant.toISOString()) return wall;
+  } else {
+    const wall = toCliDate(value);
+    if (toEventDateISO(wall, zone)) return wall;
   }
-  const resolved = toEventDateISO(wall, zone);
-  if (!resolved || (absolute && resolved !== instant.toISOString())) {
-    throw new CliUserError(
-      'Reminder time cannot be represented exactly in this time zone.',
-    );
-  }
-  return wall;
+  throw new CliUserError(
+    'Reminder time cannot be represented exactly in this time zone.',
+  );
 }
 
 const writable = ['notes', 'url', 'dueDate', 'priority'];
@@ -168,8 +172,8 @@ export class HttpReminderRepository implements IReminderRepository {
   }
 
   async findReminders(filters: ReminderFilters = {}): Promise<Reminder[]> {
-    checkedDate(filters.startDate);
-    checkedDate(filters.endDate);
+    validateDate(filters.startDate);
+    validateDate(filters.endDate);
     const window = resolveReadDateWindow(filters);
     const start = parseReminderDueDate(window.startDate);
     const end = parseReminderDueDate(window.endDate);
@@ -182,7 +186,7 @@ export class HttpReminderRepository implements IReminderRepository {
       if (!start || !end) return true;
       const due = record.dueDate;
       if (!due || !SafeDateSchema.safeParse(due).success) return false;
-      const date = parseReminderDueDate(due);
+      const date = dueDateForDayFilter(due, record.timeZone);
       return date && date >= start && date < end;
     });
     // Both recurrence and geofence metadata can live inside encrypted notes.
