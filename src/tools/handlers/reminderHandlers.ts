@@ -9,7 +9,7 @@ import {
   CliUserError,
   handleAsyncOperation,
 } from '../../utils/errorHandling.js';
-import { reminderRepository } from '../../utils/reminderRepository.js';
+import { getRepositories } from '../../utils/repositoryFactory.js';
 import {
   combineSubtasksAndNotes,
   createSubtasksFromTitles,
@@ -100,7 +100,7 @@ export const handleCreateReminder = async (
       notesWithMetadata = combineSubtasksAndNotes(subtasks, notesWithMetadata);
     }
 
-    const reminder = await reminderRepository.createReminder({
+    const reminder = await getRepositories().reminder.createReminder({
       title: validatedArgs.title,
       notes: notesWithMetadata,
       url: validatedArgs.url,
@@ -136,7 +136,7 @@ export const handleUpdateReminder = async (
 
     let notesToSend = validatedArgs.note;
     if (shouldRebuildNotes || needsListCheck) {
-      const currentReminder = await reminderRepository.findReminderById(
+      const currentReminder = await getRepositories().reminder.findReminderById(
         validatedArgs.id,
       );
       if (needsListCheck && currentReminder.list !== validatedArgs.targetList) {
@@ -155,7 +155,7 @@ export const handleUpdateReminder = async (
       }
     }
 
-    const reminder = await reminderRepository.updateReminder({
+    const reminder = await getRepositories().reminder.updateReminder({
       id: validatedArgs.id,
       newTitle: validatedArgs.title,
       notes: notesToSend,
@@ -180,7 +180,7 @@ export const handleDeleteReminder = async (
 ): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, DeleteReminderSchema);
-    await reminderRepository.deleteReminder(validatedArgs.id);
+    await getRepositories().reminder.deleteReminder(validatedArgs.id);
     return createStructuredToolResult('Deleted reminder.', [
       { id: validatedArgs.id },
     ]);
@@ -194,12 +194,12 @@ export const handleReadReminders = async (
     const validatedArgs = extractAndValidateArgs(args, ReadRemindersSchema);
 
     if (validatedArgs.id) {
-      const reminder = await reminderRepository.findReminderById(
+      const reminder = await getRepositories().reminder.findReminderById(
         validatedArgs.id,
       );
       return createStructuredToolResult('Read reminders.', [reminder]);
     }
-    const reminders = await reminderRepository.findReminders({
+    const reminders = await getRepositories().reminder.findReminders({
       list: validatedArgs.filterList,
       showCompleted: validatedArgs.showCompleted,
       search: validatedArgs.search,

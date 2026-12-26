@@ -443,4 +443,4 @@ class CalendarRepository implements ICalendarRepository {
 
 export const calendarRepository = new CalendarRepository();
 
-export { CalendarRepository };
+export { CalendarRepository, mapEvent, resolveReadDateRange };

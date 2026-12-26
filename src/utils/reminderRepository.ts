@@ -82,7 +82,7 @@ const mapProximity = (
 ): 'enter' | 'leave' | undefined =>
   proximity === 'leave' ? 'leave' : proximity === 'enter' ? 'enter' : undefined;
 
-const mapList = (list: ListJSON): ReminderList => ({
+export const mapList = (list: ListJSON): ReminderList => ({
   id: list.id,
   title: list.title,
   color: list.color ?? undefined,
@@ -98,7 +98,7 @@ const DEFAULT_READ_WINDOW_DAYS = 14;
  * applied — the CLI returns the full (incomplete) store, preserving the
  * current default behavior.
  */
-const resolveReadDateWindow = (filters: {
+export const resolveReadDateWindow = (filters: {
   startDate?: string;
   endDate?: string;
 }): { startDate?: string; endDate?: string } => {
@@ -182,7 +182,7 @@ const pad = (value: number): string => String(value).padStart(2, '0');
  * cannot be expressed in those two shapes is forwarded untouched so the CLI
  * stays the authority on rejecting it.
  */
-const toCliDate = (value: string | undefined): string | undefined => {
+export const toCliDate = (value: string | undefined): string | undefined => {
   if (value === undefined) return undefined;
 
   const match = MCP_DATE_TIME.exec(value);
@@ -209,7 +209,7 @@ const toCliDate = (value: string | undefined): string | undefined => {
 };
 
 class ReminderRepository implements IReminderRepository {
-  private mapReminder(reminder: ReminderJSON): Reminder {
+  static mapReminder(reminder: ReminderJSON): Reminder {
     const normalizedReminder = nullToUndefined(reminder, [
       'notes',
       'url',
@@ -294,14 +294,16 @@ class ReminderRepository implements IReminderRepository {
   }
 
   private mapReminders(reminders: ReminderJSON[]): Reminder[] {
-    return reminders.map((reminder) => this.mapReminder(reminder));
+    return reminders.map(ReminderRepository.mapReminder);
   }
 
   async findReminderById(id: string): Promise<Reminder> {
     const args: string[] = ['reminders', 'get'];
     addArg(args, '--id', id);
     args.push('--json');
-    return this.mapReminder(await executeEventCliJson<ReminderJSON>(args));
+    return ReminderRepository.mapReminder(
+      await executeEventCliJson<ReminderJSON>(args),
+    );
   }
 
   async findReminders(filters: ReminderFilters = {}): Promise<Reminder[]> {

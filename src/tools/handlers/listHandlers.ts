@@ -6,7 +6,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { ListsToolArgs } from '../../types/index.js';
 import { handleAsyncOperation } from '../../utils/errorHandling.js';
-import { reminderRepository } from '../../utils/reminderRepository.js';
+import { getRepositories } from '../../utils/repositoryFactory.js';
 import {
   CreateReminderListSchema,
   DeleteReminderListSchema,
@@ -19,7 +19,7 @@ import {
 
 export const handleReadReminderLists = async (): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
-    const lists = await reminderRepository.findAllLists();
+    const lists = await getRepositories().reminder.findAllLists();
     return createStructuredToolResult('Read reminder lists.', lists);
   }, 'read reminder lists');
 };
@@ -32,7 +32,7 @@ export const handleCreateReminderList = async (
       args,
       CreateReminderListSchema,
     );
-    const list = await reminderRepository.createReminderList(
+    const list = await getRepositories().reminder.createReminderList(
       validatedArgs.name,
     );
     return createStructuredToolResult('Created reminder list.', [list]);
@@ -47,7 +47,7 @@ export const handleUpdateReminderList = async (
       args,
       UpdateReminderListSchema,
     );
-    const list = await reminderRepository.updateReminderList(
+    const list = await getRepositories().reminder.updateReminderList(
       validatedArgs.name,
       validatedArgs.newName,
     );
@@ -63,7 +63,7 @@ export const handleDeleteReminderList = async (
       args,
       DeleteReminderListSchema,
     );
-    await reminderRepository.deleteReminderList(validatedArgs.name);
+    await getRepositories().reminder.deleteReminderList(validatedArgs.name);
     return createStructuredToolResult('Deleted reminder list.', [
       { name: validatedArgs.name },
     ]);

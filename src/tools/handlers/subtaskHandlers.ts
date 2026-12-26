@@ -6,7 +6,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { SubtasksToolArgs } from '../../types/index.js';
 import { handleAsyncOperation } from '../../utils/errorHandling.js';
-import { reminderRepository } from '../../utils/reminderRepository.js';
+import { getRepositories } from '../../utils/repositoryFactory.js';
 import {
   addSubtask,
   parseSubtasks,
@@ -34,7 +34,7 @@ export const handleReadSubtasks = async (
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, ReadSubtasksSchema);
 
-    const reminder = await reminderRepository.findReminderById(
+    const reminder = await getRepositories().reminder.findReminderById(
       validatedArgs.reminderId,
     );
     const subtasks = parseSubtasks(reminder.notes);
@@ -51,7 +51,7 @@ export const handleCreateSubtask = async (
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, CreateSubtaskSchema);
 
-    const reminder = await reminderRepository.findReminderById(
+    const reminder = await getRepositories().reminder.findReminderById(
       validatedArgs.reminderId,
     );
 
@@ -60,7 +60,7 @@ export const handleCreateSubtask = async (
       reminder.notes,
     );
 
-    await reminderRepository.updateReminder({
+    await getRepositories().reminder.updateReminder({
       id: validatedArgs.reminderId,
       notes: updatedNotes,
     });
@@ -75,7 +75,7 @@ export const handleUpdateSubtask = async (
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, UpdateSubtaskSchema);
 
-    const reminder = await reminderRepository.findReminderById(
+    const reminder = await getRepositories().reminder.findReminderById(
       validatedArgs.reminderId,
     );
 
@@ -88,7 +88,7 @@ export const handleUpdateSubtask = async (
       reminder.notes,
     );
 
-    await reminderRepository.updateReminder({
+    await getRepositories().reminder.updateReminder({
       id: validatedArgs.reminderId,
       notes: updatedNotes,
     });
@@ -108,13 +108,13 @@ export const handleDeleteSubtask = async (
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, DeleteSubtaskSchema);
 
-    const reminder = await reminderRepository.findReminderById(
+    const reminder = await getRepositories().reminder.findReminderById(
       validatedArgs.reminderId,
     );
 
     const updatedNotes = removeSubtask(validatedArgs.subtaskId, reminder.notes);
 
-    await reminderRepository.updateReminder({
+    await getRepositories().reminder.updateReminder({
       id: validatedArgs.reminderId,
       notes: updatedNotes,
     });
@@ -134,7 +134,7 @@ export const handleToggleSubtask = async (
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, ToggleSubtaskSchema);
 
-    const reminder = await reminderRepository.findReminderById(
+    const reminder = await getRepositories().reminder.findReminderById(
       validatedArgs.reminderId,
     );
 
@@ -143,7 +143,7 @@ export const handleToggleSubtask = async (
       reminder.notes,
     );
 
-    await reminderRepository.updateReminder({
+    await getRepositories().reminder.updateReminder({
       id: validatedArgs.reminderId,
       notes: updatedNotes,
     });
@@ -158,13 +158,13 @@ export const handleReorderSubtasks = async (
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, ReorderSubtasksSchema);
 
-    const reminder = await reminderRepository.findReminderById(
+    const reminder = await getRepositories().reminder.findReminderById(
       validatedArgs.reminderId,
     );
 
     const updatedNotes = reorderSubtasks(validatedArgs.order, reminder.notes);
 
-    await reminderRepository.updateReminder({
+    await getRepositories().reminder.updateReminder({
       id: validatedArgs.reminderId,
       notes: updatedNotes,
     });
