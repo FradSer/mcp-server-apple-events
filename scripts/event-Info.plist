@@ -22,5 +22,7 @@
 	<string>The event CLI reads and updates your calendar events on behalf of the Apple Events MCP server.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>The event CLI creates calendar events on behalf of the Apple Events MCP server.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>The event CLI asks Reminders to move a reminder between lists when EventKit cannot complete your requested move.</string>
 </dict>
 </plist>
