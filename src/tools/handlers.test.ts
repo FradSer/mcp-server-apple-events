@@ -597,6 +597,29 @@ describe('Tool Handlers', () => {
       expect(updateArgs.notes).not.toContain('[#old]');
     });
 
+    it.each([
+      '',
+      '   ',
+    ])('rejects an explicit blank target list before any write (%j)', async (targetList) => {
+      const created = await handleCreateReminder({
+        action: 'create',
+        title: 'Test',
+        targetList,
+      });
+      const updated = await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-existing',
+        title: 'Changed',
+        targetList,
+      });
+      for (const result of [created, updated]) {
+        expect(result.isError).toBe(true);
+        expect(getTextContent(result.content)).toContain('targetList');
+      }
+      expect(mockReminderRepository.createReminder).not.toHaveBeenCalled();
+      expect(mockReminderRepository.updateReminder).not.toHaveBeenCalled();
+    });
+
     it('moves between lists without a lookup and returns the CLI id', async () => {
       mockReminderRepository.updateReminder.mockResolvedValue({
         id: 'rem-new-id',

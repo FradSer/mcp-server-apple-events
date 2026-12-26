@@ -5,7 +5,10 @@
 
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { RemindersToolArgs } from '../../types/index.js';
-import { handleAsyncOperation } from '../../utils/errorHandling.js';
+import {
+  CliUserError,
+  handleAsyncOperation,
+} from '../../utils/errorHandling.js';
 import { reminderRepository } from '../../utils/reminderRepository.js';
 import {
   combineSubtasksAndNotes,
@@ -81,11 +84,18 @@ function rebuildNotesForUpdate(
   return combineSubtasksAndNotes(existingSubtasks, notesWithTags);
 }
 
+function checkTargetList(value: string | undefined): void {
+  if (value !== undefined && !value.trim()) {
+    throw new CliUserError('Provide a nonblank targetList or omit it.');
+  }
+}
+
 export const handleCreateReminder = async (
   args: RemindersToolArgs,
 ): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, CreateReminderSchema);
+    checkTargetList(validatedArgs.targetList);
 
     // Combine tags with notes if tags are provided
     let notesWithMetadata = validatedArgs.tags
@@ -119,6 +129,7 @@ export const handleUpdateReminder = async (
 ): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, UpdateReminderSchema);
+    checkTargetList(validatedArgs.targetList);
 
     // Empty `addTags`/`removeTags` arrays are no-ops; only fetch the current
     // reminder when there's a real change to apply.
