@@ -119,6 +119,7 @@ export const handleUpdateReminder = async (
   args: RemindersToolArgs,
 ): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
+    const reminderRepository = getRepositories().reminder;
     const validatedArgs = extractAndValidateArgs(args, UpdateReminderSchema);
 
     // `event reminders update` cannot move a reminder between lists. Reject
@@ -136,7 +137,7 @@ export const handleUpdateReminder = async (
 
     let notesToSend = validatedArgs.note;
     if (shouldRebuildNotes || needsListCheck) {
-      const currentReminder = await getRepositories().reminder.findReminderById(
+      const currentReminder = await reminderRepository.findReminderById(
         validatedArgs.id,
       );
       if (needsListCheck && currentReminder.list !== validatedArgs.targetList) {
@@ -155,7 +156,7 @@ export const handleUpdateReminder = async (
       }
     }
 
-    const reminder = await getRepositories().reminder.updateReminder({
+    const reminder = await reminderRepository.updateReminder({
       id: validatedArgs.id,
       newTitle: validatedArgs.title,
       notes: notesToSend,
