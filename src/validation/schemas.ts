@@ -562,6 +562,15 @@ const ReminderAlarmFields = {
   clearAlarms: z.boolean().optional(),
 };
 
+// Zod otherwise strips unknown fields, silently broadening a filtered read
+// or reporting a successful write to a section that EventKit cannot address.
+const UnsupportedSection = z
+  .never({
+    invalid_type_error:
+      'EventKit does not expose Reminders sections. Use lists or tags instead.',
+  })
+  .optional();
+
 /** Fields accepted by `event reminders create`. */
 const BaseReminderFields = {
   title: SafeTextSchema,
@@ -569,6 +578,8 @@ const BaseReminderFields = {
   note: SafeNoteSchema,
   url: SafeUrlSchema,
   targetList: SafeListNameSchema,
+  section: UnsupportedSection,
+  targetSection: UnsupportedSection,
   priority: PriorityValueSchema,
   tags: TagArraySchema,
   subtasks: SubtaskTitleArraySchema,
@@ -624,6 +635,8 @@ export const ReadRemindersSchema = z
   .object({
     id: SafeIdSchema.optional(),
     filterList: SafeListNameSchema,
+    section: UnsupportedSection,
+    filterSection: UnsupportedSection,
     showCompleted: z.boolean().optional().default(false),
     search: SafeSearchSchema,
     dueWithin: DueWithinEnum,
@@ -664,6 +677,8 @@ export const UpdateReminderSchema = z
     url: SafeUrlSchema,
     completed: z.boolean().optional(),
     targetList: SafeListNameSchema,
+    section: UnsupportedSection,
+    targetSection: UnsupportedSection,
     priority: PriorityValueSchema,
     tags: TagArraySchema,
     addTags: TagArraySchema,

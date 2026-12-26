@@ -18,7 +18,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'reminders_tasks',
     description:
-      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. A timed reminder does not notify unless `alarms` is set; pass alarms: [0] (at the due time) whenever the user expects a notification. Reminders can be moved between lists. Location-based triggers are read-only via this tool; configure them in Reminders.app.',
+      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. A timed reminder does not notify unless `alarms` is set; pass alarms: [0] (at the due time) whenever the user expects a notification. Reminders can be moved between lists. EventKit does not expose Reminders sections. Location-based triggers are read-only via this tool; configure them in Reminders.app.',
     inputSchema: {
       type: 'object',
       properties: {

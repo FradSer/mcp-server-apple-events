@@ -161,6 +161,10 @@ The server processes natural-language requests, interacts with Apple's native Re
 
 > A timed reminder does not notify unless `alarms` is set: values are minutes before the due date, and `[0]` notifies at the due time. Alarms need a due date with a time. On update, `alarms` replaces the time-based alarms, `addAlarms` appends, and `clearAlarms` removes them. Set `targetList` on update to move a reminder; some systems and shared lists give the moved reminder a new ID, so use the returned one. Location triggers and calendar recurrence rules are read-only; configure them in Reminders.app or Calendar.app. Reminder repeat rules can be set with `recurrence` and removed with `clearRecurrence`. Read tools preserve these values in structured records when the underlying app provides them.
 
+To notify at the due time and one week earlier, use `"alarms": [0, 10080]` on a timed reminder. The second alert is a relative time offset. EventKit does not expose Reminders sections, so use lists or tags for grouping.
+
+Alarm writes and list moves require a compatible bundled CLI. For a source checkout, rebuild with `pnpm run build:event` after updating `vendor/event`. If a required flag is missing, the server stops before the write.
+
 ## Write confirmation and untrusted data
 
 **Server write confirmation is off by default.** Clients without MCP form elicitation can write. Create, update, delete, subtask toggle/reorder, attendee invitations, and changes to linked events execute without a server confirmation form. Deletions can remove items and invitations/calendar changes can notify other people. This changes the v1.6.0 default and removes its per-write confirmation barrier against prompt injection. Host user authorization policies and macOS account permissions still apply.

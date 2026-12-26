@@ -948,6 +948,18 @@ describe('ValidationSchemas', () => {
     });
 
     describe('Reminders schema alignment (event CLI subset)', () => {
+      it('does not silently discard an unsupported Reminders section', () => {
+        expect(() =>
+          CreateReminderSchema.parse({ title: 'Test', section: 'Work' }),
+        ).toThrow(/EventKit/);
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'test', targetSection: 'Work' }),
+        ).toThrow(/EventKit/);
+        expect(() =>
+          ReadRemindersSchema.parse({ filterSection: 'Work' }),
+        ).toThrow(/EventKit/);
+      });
+
       it('keeps create alarms for a timed due date', () => {
         const parsed = CreateReminderSchema.parse({
           title: 'Notify me',

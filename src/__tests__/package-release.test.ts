@@ -80,9 +80,9 @@ describe('release package contents', () => {
     );
   });
 
-  it('checks reminder recurrence flags in new releases', () => {
+  it('checks reminder recurrence, alarm and move flags in new releases', () => {
     const step = releaseWorkflow.match(
-      /- name: Verify reminder repeat options[\s\S]*?(?=\n\s+- name:)/,
+      /- name: Verify reminder repeat, alarm and list options[\s\S]*?(?=\n\s+- name:)/,
     )?.[0];
     expect(step).toMatch(/inputs\.tag != 'v1\.5\.0'/);
     expect(step).toMatch(/bin\/event reminders create --help/);
@@ -96,6 +96,10 @@ describe('release package contents', () => {
       '--recurrence-days-of-month',
       '--recurrence-months',
       '--clear-recurrence',
+      '--alarm',
+      '--add-alarm',
+      '--clear-alarms',
+      '--list',
     ]) {
       expect(step).toContain(flag);
     }
