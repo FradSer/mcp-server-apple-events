@@ -222,7 +222,7 @@ describe('Tool Handlers', () => {
   });
 
   describe('handleCreateReminder', () => {
-    it('forwards recurrence and returns the rule in both JSON representations', async () => {
+    it('forwards recurrence and location and returns the rule in both JSON representations', async () => {
       const recurrence = {
         frequency: 'weekly' as const,
         interval: 2,
@@ -241,15 +241,17 @@ describe('Tool Handlers', () => {
         locationTrigger: null,
         recurrenceRules: [recurrence],
       };
+      const locationTrigger = { title: 'Home', latitude: 41, longitude: -82 };
       mockReminderRepository.createReminder.mockResolvedValue(reminder);
       const result = await handleCreateReminder({
         action: 'create',
         title: 'Repeat',
         dueDate: '2027-01-01',
         recurrence,
+        locationTrigger,
       });
       expect(mockReminderRepository.createReminder).toHaveBeenCalledWith(
-        expect.objectContaining({ recurrence }),
+        expect.objectContaining({ recurrence, locationTrigger }),
       );
       expect(result.structuredContent).toEqual(
         expect.objectContaining({ records: [reminder] }),
@@ -286,6 +288,53 @@ describe('Tool Handlers', () => {
       expect(getJsonMirror(result)).toEqual(result.structuredContent);
     });
 
+    it('passes a location trigger through to the repository', async () => {
+      mockReminderRepository.createReminder.mockResolvedValue({
+        id: 'rem-loc',
+        title: 'Visit shop',
+        isCompleted: false,
+        list: 'Errands',
+        notes: null,
+        url: null,
+        dueDate: null,
+        priority: 0,
+        locationTrigger: null,
+      });
+      const locationTrigger = {
+        title: 'North Library',
+        latitude: 41.4028486,
+        longitude: -82.1197902,
+        radius: 150,
+        proximity: 'enter' as const,
+      };
+
+      const result = await handleCreateReminder({
+        action: 'create',
+        title: 'Visit shop',
+        targetList: 'Errands',
+        locationTrigger,
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(mockReminderRepository.createReminder).toHaveBeenCalledWith(
+        expect.objectContaining({ locationTrigger }),
+      );
+    });
+
+    it('rejects a location trigger with out-of-range coordinates', async () => {
+      const result = await handleCreateReminder({
+        action: 'create',
+        title: 'Bad location',
+        locationTrigger: { title: 'Nowhere', latitude: 91, longitude: 0 },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(getTextContent(result.content)).toContain(
+        'Input validation failed',
+      );
+      expect(mockReminderRepository.createReminder).not.toHaveBeenCalled();
+    });
+
     it('rejects invalid subtask titles during creation', async () => {
       const result = await handleCreateReminder({
         action: 'create',
@@ -296,6 +345,34 @@ describe('Tool Handlers', () => {
       expect(result.isError).toBe(true);
       const content = getTextContent(result.content);
       expect(content).toContain('Input validation failed');
+    });
+  });
+
+  describe('handleCreateReminder alarms', () => {
+    it('passes alarms to the repository', async () => {
+      mockReminderRepository.createReminder.mockResolvedValue({
+        id: 'rem-al',
+        title: 'Alarmed',
+        isCompleted: false,
+        list: 'Work',
+        notes: null,
+        url: null,
+        dueDate: '2027-01-15 10:00:00',
+        priority: 0,
+        locationTrigger: null,
+      });
+
+      const result = await handleCreateReminder({
+        action: 'create',
+        title: 'Alarmed',
+        dueDate: '2027-01-15 10:00:00',
+        alarms: [0, 60],
+      });
+
+      expect(result.isError).toBe(false);
+      expect(mockReminderRepository.createReminder).toHaveBeenCalledWith(
+        expect.objectContaining({ alarms: [0, 60] }),
+      );
     });
   });
 
@@ -358,6 +435,59 @@ describe('Tool Handlers', () => {
         records: [updatedReminder],
       });
       expect(getJsonMirror(result)).toEqual(result.structuredContent);
+    });
+
+    it('passes location trigger changes through to the repository', async () => {
+      mockReminderRepository.updateReminder.mockResolvedValue({
+        id: 'rem-loc',
+        title: 'Visit shop',
+        isCompleted: false,
+        list: 'Errands',
+        notes: null,
+        url: null,
+        dueDate: null,
+        priority: 0,
+        locationTrigger: null,
+      });
+      const locationTrigger = {
+        title: 'Home',
+        latitude: 41.3978,
+        longitude: -82.2224,
+        proximity: 'leave' as const,
+      };
+
+      await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-loc',
+        locationTrigger,
+      });
+      expect(mockReminderRepository.updateReminder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'rem-loc', locationTrigger }),
+      );
+
+      await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-loc',
+        clearLocationTrigger: true,
+      });
+      expect(mockReminderRepository.updateReminder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'rem-loc', clearLocationTrigger: true }),
+      );
+    });
+
+    it('rejects combining locationTrigger with clearLocationTrigger', async () => {
+      const result = await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-loc',
+        locationTrigger: { title: 'Home', latitude: 41.4, longitude: -82.2 },
+        clearLocationTrigger: true,
+      });
+
+      expect(result.isError).toBe(true);
+      expect(getTextContent(result.content)).toContain(
+        'Input validation failed',
+      );
+      expect(mockReminderRepository.updateReminder).not.toHaveBeenCalled();
     });
 
     it('preserves existing subtasks when adding tags with a new note', async () => {
@@ -467,13 +597,40 @@ describe('Tool Handlers', () => {
       expect(updateArgs.notes).not.toContain('[#old]');
     });
 
-    it('rejects cross-list moves (event CLI cannot honor them)', async () => {
-      mockReminderRepository.findReminderById.mockResolvedValue({
-        id: 'rem-mv',
-        title: 'Stay put',
+    it.each([
+      '',
+      '   ',
+    ])('rejects an explicit blank target list before any write (%j)', async (targetList) => {
+      const created = await handleCreateReminder({
+        action: 'create',
+        title: 'Test',
+        targetList,
+      });
+      const updated = await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-existing',
+        title: 'Changed',
+        targetList,
+      });
+      for (const result of [created, updated]) {
+        expect(result.isError).toBe(true);
+        expect(getTextContent(result.content)).toContain('targetList');
+      }
+      expect(mockReminderRepository.createReminder).not.toHaveBeenCalled();
+      expect(mockReminderRepository.updateReminder).not.toHaveBeenCalled();
+    });
+
+    it('moves between lists without a lookup and returns the CLI id', async () => {
+      mockReminderRepository.updateReminder.mockResolvedValue({
+        id: 'rem-new-id',
+        title: 'Moved',
         isCompleted: false,
-        list: 'Work',
+        list: 'Personal',
+        notes: null,
+        url: null,
+        dueDate: null,
         priority: 0,
+        locationTrigger: null,
       });
 
       const result = await handleUpdateReminder({
@@ -482,39 +639,76 @@ describe('Tool Handlers', () => {
         targetList: 'Personal',
       });
 
-      expect(result.isError).toBe(true);
-      expect(getTextContent(result.content)).toMatch(
-        /Moving a reminder between lists is not supported/,
+      expect(result.isError).toBe(false);
+      expect(mockReminderRepository.findReminderById).not.toHaveBeenCalled();
+      expect(mockReminderRepository.updateReminder).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'rem-mv', list: 'Personal' }),
       );
-      expect(mockReminderRepository.updateReminder).not.toHaveBeenCalled();
+      expect(result.structuredContent).toMatchObject({
+        records: [{ id: 'rem-new-id', list: 'Personal' }],
+      });
     });
 
-    it('allows a no-op same-list assignment without rejecting', async () => {
-      const reminder = {
-        id: 'rem-mv2',
-        title: 'Same',
+    it('forwards a same-list targetList together with another edit', async () => {
+      mockReminderRepository.updateReminder.mockResolvedValue({
+        id: 'rem-same',
+        title: 'Renamed',
         isCompleted: false,
         list: 'Work',
-        priority: 0,
-      };
-      mockReminderRepository.findReminderById.mockResolvedValue(reminder);
-      mockReminderRepository.updateReminder.mockResolvedValue({
-        ...reminder,
         notes: null,
         url: null,
         dueDate: null,
+        priority: 0,
         locationTrigger: null,
       });
 
       const result = await handleUpdateReminder({
         action: 'update',
-        id: 'rem-mv2',
+        id: 'rem-same',
         targetList: 'Work',
         title: 'Renamed',
       });
 
       expect(result.isError).toBe(false);
-      expect(mockReminderRepository.updateReminder).toHaveBeenCalledTimes(1);
+      expect(mockReminderRepository.updateReminder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'rem-same',
+          list: 'Work',
+          newTitle: 'Renamed',
+        }),
+      );
+      expect(result.structuredContent).toMatchObject({
+        records: [{ id: 'rem-same', list: 'Work' }],
+      });
+    });
+
+    it.each([
+      { alarms: [0, 60] },
+      { addAlarms: [15] },
+      { clearAlarms: true },
+    ])('passes %j to the repository', async (fields) => {
+      mockReminderRepository.updateReminder.mockResolvedValue({
+        id: 'rem-al',
+        title: 'Alarmed',
+        isCompleted: false,
+        list: 'Work',
+        notes: null,
+        url: null,
+        dueDate: null,
+        priority: 0,
+        locationTrigger: null,
+      });
+
+      const result = await handleUpdateReminder({
+        action: 'update',
+        id: 'rem-al',
+        ...fields,
+      });
+
+      expect(result.isError).toBe(false);
+      expect(mockReminderRepository.updateReminder).toHaveBeenCalledWith(
+        expect.objectContaining(fields),
+      );
     });
 
     it('passes `completed: false` through to un-complete (event CLI supports it)', async () => {
@@ -542,7 +736,7 @@ describe('Tool Handlers', () => {
       );
     });
 
-    it('skips findReminderById when no notes/tag/list change is requested', async () => {
+    it('skips findReminderById when no notes or tag change is requested', async () => {
       mockReminderRepository.updateReminder.mockResolvedValue({
         id: 'rem-due',
         title: 'Due update only',
@@ -563,33 +757,6 @@ describe('Tool Handlers', () => {
 
       expect(mockReminderRepository.findReminderById).not.toHaveBeenCalled();
       expect(mockReminderRepository.updateReminder).toHaveBeenCalledTimes(1);
-    });
-
-    it('shares the findReminderById fetch between the list check and the notes rebuild', async () => {
-      const reminder = {
-        id: 'rem-share',
-        title: 'Shared fetch',
-        isCompleted: false,
-        list: 'Work',
-        notes: '[#existing]',
-        priority: 0,
-      };
-      mockReminderRepository.findReminderById.mockResolvedValue(reminder);
-      mockReminderRepository.updateReminder.mockResolvedValue({
-        ...reminder,
-        url: null,
-        dueDate: null,
-        locationTrigger: null,
-      });
-
-      await handleUpdateReminder({
-        action: 'update',
-        id: 'rem-share',
-        targetList: 'Work',
-        addTags: ['new'],
-      });
-
-      expect(mockReminderRepository.findReminderById).toHaveBeenCalledTimes(1);
     });
   });
 

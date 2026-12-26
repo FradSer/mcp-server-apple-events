@@ -158,6 +158,24 @@ describe('write confirmation over MCP', () => {
     }
   });
 
+  it('keeps location, URL and list edits behind the same write confirmation', async () => {
+    await connect();
+    const result = await client.callTool({
+      name: 'reminders_tasks',
+      arguments: {
+        action: 'update',
+        id: 'r1',
+        targetList: 'Work',
+        url: 'https://example.org',
+        locationTrigger: { title: 'Library', latitude: 10, longitude: -20 },
+        alarms: [0, 60],
+      },
+    });
+    expect(result.isError).toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(handlers.handleUpdateReminder).not.toHaveBeenCalled();
+  });
+
   it('rejects an unknown action before confirmation or execution', async () => {
     await connect(false, {});
     const result = await client.callTool({

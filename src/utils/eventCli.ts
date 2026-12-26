@@ -33,6 +33,7 @@ interface BinaryFingerprint {
 
 interface ResolvedLaunch {
   cliPath: string;
+  reminderOptions: Map<string, Set<string>>;
 }
 
 let cachedLaunch: {
@@ -236,7 +237,11 @@ function throwForStderr(stderr: string): never {
   }
   const domain = detectPermissionDomain(message);
   if (domain) {
-    throw new CliPermissionError(message, domain);
+    const hint =
+      domain === 'calendars' && /calendar access was denied/i.test(message)
+        ? ' If there was no prompt, check the responsible process in macOS Console (AUTHREQ_ATTRIBUTION). A hardened Node runtime may lack the Calendars entitlement. Use a host and runtime that support Full Calendar Access.'
+        : '';
+    throw new CliPermissionError(message + hint, domain);
   }
   throw new CliUserError(message);
 }
@@ -336,7 +341,7 @@ Then use the local path in your Claude Desktop config:
     );
   }
 
-  const launch: ResolvedLaunch = { cliPath };
+  const launch: ResolvedLaunch = { cliPath, reminderOptions: new Map() };
   const cliFingerprint = fingerprintFor(cliPath);
   if (cliFingerprint) {
     cachedLaunch = { launch, cliFingerprint };
@@ -402,6 +407,45 @@ function findJsonDocument(text: string): { value: unknown } | undefined {
   return undefined;
 }
 
+// Source checkouts may still have an older signed binary. Probe only the
+// new write options. A help request carries no user data and never writes.
+// The cache belongs to this validated binary and is discarded on replacement.
+async function checkReminderOptions(launch: ResolvedLaunch, args: string[]) {
+  const [domain, action] = args;
+  if (domain !== 'reminders' || (action !== 'create' && action !== 'update'))
+    return;
+  const flags = [
+    '--alarm',
+    '--location',
+    '--latitude',
+    '--longitude',
+    '--radius',
+    '--proximity',
+  ];
+  if (action === 'update') {
+    flags.push('--add-alarm', '--clear-alarms', '--list', '--clear-location');
+  }
+  const requested = flags.filter((flag) =>
+    args.some((arg) => arg === flag || arg.startsWith(`${flag}=`)),
+  );
+  if (!requested.length) return;
+
+  let options = launch.reminderOptions.get(action);
+  if (!options) {
+    const { stdout } = await runEventCli(launch, [domain, action, '--help']);
+    options = new Set((bufferToString(stdout) ?? '').split(/\s+/));
+    launch.reminderOptions.set(action, options);
+  }
+  for (const flag of requested) {
+    if (!options.has(flag)) {
+      throw new CliUserError(
+        `The bundled event CLI lacks reminders ${action} ${flag}. No changes were made. ` +
+          'Update the MCP package or rebuild bin/event from a compatible vendor/event checkout.',
+      );
+    }
+  }
+}
+
 /**
  * Executes the `event` binary and parses its stdout as raw JSON.
  *
@@ -421,6 +465,7 @@ function findJsonDocument(text: string): { value: unknown } | undefined {
  */
 export async function executeEventCliJson<T>(args: string[]): Promise<T> {
   const launch = resolveLaunchOrThrow();
+  await checkReminderOptions(launch, args);
   const { stdout } = await runEventCli(launch, args);
   const normalized = bufferToString(stdout);
   if (!normalized) {

@@ -61,6 +61,11 @@ export interface LocationTrigger {
   proximity: LocationProximity; // Trigger on arrival or departure
 }
 
+/** A write may omit proximity to use the CLI default (enter). */
+export type LocationTriggerInput = Omit<LocationTrigger, 'proximity'> & {
+  proximity?: LocationProximity;
+};
+
 /**
  * Structured location interface (EventKit EKStructuredLocation)
  */
@@ -294,6 +299,9 @@ export interface RemindersToolArgs extends BaseToolArgs {
   completed?: boolean; // update only
   recurrence?: ReminderRecurrenceInput;
   clearRecurrence?: boolean; // update only
+  alarms?: number[]; // minutes before the due date
+  addAlarms?: number[]; // update only
+  clearAlarms?: boolean; // update only
   priority?: number; // 0=none, 1=high, 5=medium, 9=low
   // Tag / subtask payload (TS-managed in the notes field)
   tags?: string[];
@@ -302,6 +310,9 @@ export interface RemindersToolArgs extends BaseToolArgs {
   subtasks?: string[];
   targetList?: string;
   endDate?: string; // read only: due-date window end
+  // Location-based alarm (create/update)
+  locationTrigger?: LocationTriggerInput;
+  clearLocationTrigger?: boolean; // update only
 }
 
 /**

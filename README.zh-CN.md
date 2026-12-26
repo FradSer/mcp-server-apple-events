@@ -118,6 +118,8 @@ Settings → Tools → "+"，然后：
 
 若出现 `Failed to read calendar events`，在 `系统设置 > 隐私与安全性 > 日历` 中为调用方开启 **Full Calendar Access**。若没有弹窗，请确认宿主支持 EventKit 权限并声明用途说明，然后重启宿主再试。AppleScript 自动化授权与 EventKit 日历、提醒事项授权相互独立。
 
+如果提醒事项可用，但日历直接被拒绝且没有弹窗，请在「控制台」查看失败调用附近的 `AUTHREQ_ATTRIBUTION` 或 `kTCCServiceCalendar`，确认 macOS TCC 标记的 **responsible** 进程。在报告的 Claude Desktop 环境中，该进程是启用了 Hardened Runtime 的 Node 可执行文件，而非 `bin/event`。若该进程缺少 [Calendars entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.personal-information.calendars)，系统可能不会提供授权入口。请改用支持「完整日历访问」的宿主或运行时，从同一个宿主授权。不要反复重置 TCC、重新签名 Node 或关闭 Hardened Runtime。见 [#167](https://github.com/FradSer/mcp-server-apple-events/issues/167)。
+
 ### 从责任转移辅助程序升级
 
 重新安装软件包以移除旧的 `bin/event-disclaim` 文件。对于源码检出，请先删除这个生成文件再重新构建。在 `系统设置 > 隐私与安全性 > 提醒事项 / 日历` 中撤销旧的 `event` 授权，然后为需要的各个宿主单独授权。更新服务器无法撤销现有 macOS 授权，也无法移除其他位置安装的旧副本。
@@ -153,7 +155,16 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 服务器处理自然语言请求，与 Apple 原生提醒事项和日历应用交互，并返回格式化结果。
 
-> alarms、重复规则与位置触发器在本服务器中是只读的——请在 Reminders.app / Calendar.app 中配置。它们仍会出现在读取结果中并带有视觉指示器。
+> 带时间的提醒事项只有设置了 `alarms` 才会发通知：数值为到期时间之前的分钟数，`[0]` 表示到期时通知。闹钟要求到期日期包含时间。更新时，`alarms` 替换时间闹钟，`addAlarms` 追加，`clearAlarms` 清除。更新时设置 `targetList` 可将提醒移到其他列表；部分系统和共享列表会为移动后的提醒分配新 ID，请使用返回的 ID。位置提醒和定时闹钟可分别设置。
+
+创建或更新提醒事项时，用 `locationTrigger` 提供地点名称 `title`、纬度 `latitude` 和经度 `longitude`。
+坐标为必填项，无需向外部服务发送地址。半径 `radius` 默认 100 米。
+`proximity` 默认为到达时提醒（`enter`），也可以指定离开时提醒（`leave`）。
+更新时传入 `clearLocationTrigger: true` 可单独清除位置提醒。
+
+要在到期时和提前一周各收到一次通知，请为带具体时间的提醒设置 `"alarms": [0, 10080]`。提前量按分钟计算。EventKit 尚未开放提醒事项的「分区」接口，可用列表或标签分组。
+
+写入闹钟和跨列表移动需要配套的内置 CLI。从源码安装时，请在更新 `vendor/event` 后执行 `pnpm run build:event`。如果缺少所需参数，服务器会在写入前停止。
 
 ## 写入确认与不可信数据
 
@@ -182,7 +193,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 | 工具 | 操作 | 说明 |
 | --- | --- | --- |
-| `reminders_tasks` | `read`、`create`、`update`、`delete` | 优先级、标签、子任务。`startDate` 通过 `update` 设置，`create` 不可用。不支持跨列表搬移。 |
+| `reminders_tasks` | `read`、`create`、`update`、`delete` | 优先级、标签、子任务、闹钟、跨列表移动。`startDate` 通过 `update` 设置，`create` 不可用。 |
 | `reminders_subtasks` | `read`、`create`、`update`、`delete`、`toggle`、`reorder` | 存储在备注字段中（Reminders.app 中人类可读）。 |
 | `reminders_lists` | `read`、`create`、`update`、`delete` | 通过 `name` → `newName` 重命名。 |
 | `calendar_events` | `read`、`create`、`update`、`delete` | 读取时，`startDate` 和 `endDate` 是事件 `timeZone` 中的墙上时间；定时事件还会在时区可唯一解析时提供 UTC 时间戳 `startDateISO` 和 `endDateISO`。安排或比较事件时请使用 ISO 字段。全天事件不提供这两个字段。All-day 由日期格式推断。不支持跨日历搬移。`span` 限定循环事件删除范围。`attendees`（update）邀请与会者；`occurrenceDate`（delete）排除循环序列中的单次实例——两者都需要额外配置，见[与会者与单次实例](#与会者与单次实例)。 |
@@ -271,7 +282,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 `url` 字段存储在原生 `url` 属性中（可通过 Reminders.app 详情视图的 "i" 图标查看），同时以结构化 `URLs:` 块追加到备注中，便于解析与多 URL 支持。URL 接受任意合法 URI scheme（`http`、`https`、`mailto`、`tel`、`obsidian`、`shortcuts` 等）；`file`、`javascript`、`data` 等危险 scheme 会被拒绝，http(s) 主机名会经过 SSRF 黑名单校验。
 
-> **只读字段**：alarms、重复规则、位置触发器、structured location、calendar 的 `url`/`availability`/`isAllDay` 以及跨日历搬移无法通过本服务器写入——它们原样来自 Reminders.app / Calendar.app 中配置的值。完整移除字段表与替代方案见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
+> **只读字段**：日历重复规则、structured location、`isAllDay` 以及跨日历搬移无法通过本服务器写入——它们原样来自 Reminders.app / Calendar.app 中配置的值。提醒事项与日历事件的闹钟，以及日历事件的 `url`/`availability`，可通过 create/update 设置。完整移除字段表与替代方案见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
 
 ## 结构化提示库
 
@@ -294,6 +305,22 @@ pnpm exec biome check   # lint + 格式化
 ```
 
 CLI 入口会向上最多十层目录查找 `package.json`，因此可从嵌套路径（如 `dist/` 或编辑器任务运行器）启动而不丢失 `bin/event`。若自定义目录结构，请确保清单文件仍在该查找深度之内。
+
+### 核验 macOS 拉取请求构建
+
+**macOS package checks** 使用拉取请求的最新提交和 `vendor/event` 锁定的
+`FradSer/event` 提交构建，在临时目录安装 npm 包并测试。流程无需访问个人日历和提醒事项。
+供下载的测试构建使用临时签名，保留七天。
+
+将 Actions 构建产物解压到新目录，核对 `SOURCES.txt` 中的两个提交与审查版本是否一致。
+请同时核对构建日志中的校验和。校验只能验证文件完整性，运行下载的代码前仍需审查拉取请求。
+
+```bash
+tar -xzf mcp-server-apple-events.tgz package/bin/event
+shasum -a 256 -c SHA256SUMS
+lipo -verify_arch arm64 x86_64 package/bin/event
+codesign --verify --strict --all-architectures package/bin/event
+```
 
 ### 脚本
 

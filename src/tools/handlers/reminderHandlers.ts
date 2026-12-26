@@ -84,11 +84,18 @@ function rebuildNotesForUpdate(
   return combineSubtasksAndNotes(existingSubtasks, notesWithTags);
 }
 
+function checkTargetList(value: string | undefined): void {
+  if (value !== undefined && !value.trim()) {
+    throw new CliUserError('Provide a nonblank targetList or omit it.');
+  }
+}
+
 export const handleCreateReminder = async (
   args: RemindersToolArgs,
 ): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, CreateReminderSchema);
+    checkTargetList(validatedArgs.targetList);
 
     // Combine tags with notes if tags are provided
     let notesWithMetadata = validatedArgs.tags
@@ -110,6 +117,8 @@ export const handleCreateReminder = async (
       ...(validatedArgs.recurrence !== undefined && {
         recurrence: validatedArgs.recurrence,
       }),
+      alarms: validatedArgs.alarms,
+      locationTrigger: validatedArgs.locationTrigger,
     });
     return createStructuredToolResult('Created reminder.', [reminder]);
   }, 'create reminder');
@@ -120,11 +129,8 @@ export const handleUpdateReminder = async (
 ): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, UpdateReminderSchema);
+    checkTargetList(validatedArgs.targetList);
 
-    // `event reminders update` cannot move a reminder between lists. Reject
-    // that up front so the user sees a clear error instead of a silently-
-    // dropped change. The cross-list-move check needs the current reminder,
-    // so coalesce it with the notes-rebuild fetch below.
     // Empty `addTags`/`removeTags` arrays are no-ops; only fetch the current
     // reminder when there's a real change to apply.
     const shouldRebuildNotes =
@@ -132,32 +138,25 @@ export const handleUpdateReminder = async (
       validatedArgs.tags !== undefined ||
       (validatedArgs.addTags?.length ?? 0) > 0 ||
       (validatedArgs.removeTags?.length ?? 0) > 0;
-    const needsListCheck = validatedArgs.targetList !== undefined;
 
     let notesToSend = validatedArgs.note;
-    if (shouldRebuildNotes || needsListCheck) {
+    if (shouldRebuildNotes) {
       const currentReminder = await reminderRepository.findReminderById(
         validatedArgs.id,
       );
-      if (needsListCheck && currentReminder.list !== validatedArgs.targetList) {
-        throw new CliUserError(
-          'Moving a reminder between lists is not supported by the underlying `event` CLI. Move it from Reminders.app, or delete and recreate the reminder in the target list.',
-        );
-      }
-      if (shouldRebuildNotes) {
-        notesToSend = rebuildNotesForUpdate(
-          currentReminder.notes,
-          validatedArgs.note,
-          validatedArgs.tags,
-          validatedArgs.addTags,
-          validatedArgs.removeTags,
-        );
-      }
+      notesToSend = rebuildNotesForUpdate(
+        currentReminder.notes,
+        validatedArgs.note,
+        validatedArgs.tags,
+        validatedArgs.addTags,
+        validatedArgs.removeTags,
+      );
     }
 
     const reminder = await reminderRepository.updateReminder({
       id: validatedArgs.id,
       newTitle: validatedArgs.title,
+      list: validatedArgs.targetList,
       notes: notesToSend,
       url: validatedArgs.url,
       isCompleted: validatedArgs.completed,
@@ -170,6 +169,11 @@ export const handleUpdateReminder = async (
       ...(validatedArgs.clearRecurrence !== undefined && {
         clearRecurrence: validatedArgs.clearRecurrence,
       }),
+      alarms: validatedArgs.alarms,
+      addAlarms: validatedArgs.addAlarms,
+      clearAlarms: validatedArgs.clearAlarms,
+      locationTrigger: validatedArgs.locationTrigger,
+      clearLocationTrigger: validatedArgs.clearLocationTrigger,
     });
     return createStructuredToolResult('Updated reminder.', [reminder]);
   }, 'update reminder');

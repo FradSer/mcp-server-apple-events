@@ -4,8 +4,8 @@
 standalone [`event`](https://github.com/FradSer/event) CLI. The two projects
 now share one EventKit codebase. The initial migration dropped MCP write
 fields that the CLI did not expose. Calendar event alarms, URLs, and
-availability, and reminder recurrence are now writable through the CLI and MCP
-server. Read paths for other fields configured in Reminders.app or Calendar.app
+availability, reminder recurrence, time and location alarms, and reminder list moves are now
+writable through the CLI and MCP server. Read paths for other fields configured in Reminders.app or Calendar.app
 continue to round-trip through this server unchanged.
 
 This page enumerates every removed field, the rationale, and the workaround.
@@ -64,14 +64,25 @@ so values set inside Reminders.app or Calendar.app remain visible.
 
 | Field | Action | Workaround |
 | --- | --- | --- |
-| `alarms`, `clearAlarms` | create / update | Configure alarms in Reminders.app. |
-| `locationTrigger`, `clearLocationTrigger` | create / update | Configure location-based reminders in Reminders.app. |
 | `location` (reminder text) | create / update | Set the reminder's location text from Reminders.app. |
 | `completionDate` | update | Use `completed: true` to mark complete (timestamp is set by EventKit automatically). |
 | `startDate` | create | Set it via `update` after creation; `update` still accepts `startDate`. |
 | `completed` | create | Create the reminder first, then call `update` with `completed: true`. |
 | `isCompleted: false` | update | Supported — `--completed false` un-completes (requires `event` CLI >= 0.5.0, commit 564bd4b). |
-| Moving a reminder between lists | update | `event` cannot move reminders between lists. Delete and recreate in the target list, or move from Reminders.app. |
+
+Set `locationTrigger` on reminder creation or update to supply the title,
+latitude and longitude of a place. The CLI uses a 100 meter radius and alerts
+on entry by default. Override these with `radius` and `proximity` (`enter` or
+`leave`). Use `clearLocationTrigger` on update to remove location alerts.
+The CLI does not geocode addresses.
+
+Reminder `create` and `update` accept `alarms`, an array of minutes before the
+due date (`0` is at the due time). A timed reminder does not notify without one,
+and alarms need a due date with a time. `update` replaces the time-based alarms
+with `alarms`, appends with `addAlarms`, or removes them with `clearAlarms` or
+an empty array; use only one of the three. Location alarms are not changed.
+`update` with `targetList` moves the reminder to that list. Some systems and
+shared lists give the moved reminder a new ID, which the response carries.
 
 Reminder `create` and `update` accept a `recurrence` object with `frequency`
 (`daily`, `weekly`, `monthly`, or `yearly`) and optional `interval`, `endDate`,

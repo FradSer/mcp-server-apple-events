@@ -150,6 +150,30 @@ describe('MCP Server E2E Tests', () => {
   });
 
   describe('Error Handling', () => {
+    it('rejects conflicting alarm modes before reaching the CLI', async () => {
+      const result = await client.callTool({
+        name: 'reminders_tasks',
+        arguments: {
+          action: 'update',
+          id: 'missing-reminder-e2e-fixture',
+          alarms: [0],
+          clearAlarms: true,
+        },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'text',
+            text: expect.stringContaining(
+              'Choose only one of alarms, addAlarms, or clearAlarms.',
+            ),
+          }),
+        ]),
+      );
+    });
+
     it('should handle invalid tool names gracefully with isError flag', async () => {
       const result = await client.callTool({
         name: 'invalid_tool_name',

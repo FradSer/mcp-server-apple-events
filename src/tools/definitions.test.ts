@@ -113,22 +113,37 @@ describe('Tools Definitions', () => {
       expect(frequency.description).toMatch(/case-insensitive/i);
     });
 
+    it('advertises writable reminder alarms and list moves', () => {
+      const tool = TOOLS.find((t) => t.name === 'reminders_tasks');
+      const properties = tool?.inputSchema.properties as Record<
+        string,
+        { description: string }
+      >;
+      expect(tool?.description).toMatch(
+        /does not notify unless `alarms` is set/,
+      );
+      expect(tool?.description).toContain(
+        'pass alarms: [0] (at the due time) whenever the user expects a notification.',
+      );
+      expect(tool?.description).toMatch(
+        /Location-based alarms can be set or cleared/,
+      );
+      expect(properties).toHaveProperty('alarms');
+      expect(properties).toHaveProperty('addAlarms');
+      expect(properties).toHaveProperty('clearAlarms');
+      expect(properties.targetList?.description).toMatch(/returned id/i);
+    });
+
     it('exposes the remaining unsupported fields as read-only or absent', () => {
       const remindersTool = TOOLS.find(
         (tool) => tool.name === 'reminders_tasks',
       );
       const remindersProps = remindersTool?.inputSchema.properties ?? {};
-      for (const removed of [
-        'completionDate',
-        'location',
-        'alarms',
-        'clearAlarms',
-        'recurrenceRules',
-        'locationTrigger',
-        'clearLocationTrigger',
-      ]) {
+      for (const removed of ['completionDate', 'location', 'recurrenceRules']) {
         expect(remindersProps).not.toHaveProperty(removed);
       }
+      expect(remindersProps).toHaveProperty('locationTrigger');
+      expect(remindersProps).toHaveProperty('clearLocationTrigger');
 
       const calendarEventsTool = TOOLS.find(
         (tool) => tool.name === 'calendar_events',

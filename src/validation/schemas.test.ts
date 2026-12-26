@@ -799,6 +799,76 @@ describe('ValidationSchemas', () => {
   });
 
   describe('Tool-specific schemas', () => {
+    describe('Location trigger validation', () => {
+      const valid = {
+        title: 'Home',
+        latitude: 41.3978,
+        longitude: -82.2224,
+      };
+
+      it('accepts a minimal trigger and optional radius/proximity', () => {
+        expect(() =>
+          CreateReminderSchema.parse({ title: 'R', locationTrigger: valid }),
+        ).not.toThrow();
+        expect(
+          CreateReminderSchema.parse({
+            title: 'R',
+            locationTrigger: { ...valid, radius: 250, proximity: 'leave' },
+          }).locationTrigger,
+        ).toEqual({ ...valid, radius: 250, proximity: 'leave' });
+      });
+
+      it.each([
+        ['latitude above 90', { latitude: 90.1 }],
+        ['latitude below -90', { latitude: -90.1 }],
+        ['longitude above 180', { longitude: 180.5 }],
+        ['longitude below -180', { longitude: -181 }],
+        ['zero radius', { radius: 0 }],
+        ['oversized radius', { radius: 100001 }],
+        ['unknown proximity', { proximity: 'near' }],
+        ['empty title', { title: '' }],
+        ['unknown field', { address: 'x' }],
+      ])('rejects %s', (_label, override) => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'R',
+            locationTrigger: { ...valid, ...override },
+          }),
+        ).toThrow();
+      });
+
+      it('requires title, latitude and longitude', () => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'R',
+            locationTrigger: { title: 'Home', latitude: 41.4 },
+          }),
+        ).toThrow();
+      });
+
+      it('rejects clearLocationTrigger on create before the reminder is saved', () => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'Home',
+            clearLocationTrigger: true,
+          }),
+        ).toThrow(/only supported on update/);
+      });
+
+      it('accepts clearLocationTrigger on update but not alongside a trigger', () => {
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'x', clearLocationTrigger: true }),
+        ).not.toThrow();
+        expect(() =>
+          UpdateReminderSchema.parse({
+            id: 'x',
+            locationTrigger: valid,
+            clearLocationTrigger: true,
+          }),
+        ).toThrow(/not both/);
+      });
+    });
+
     describe('Tag validation', () => {
       it('allows tags with optional leading #', () => {
         expect(() =>
@@ -948,6 +1018,107 @@ describe('ValidationSchemas', () => {
     });
 
     describe('Reminders schema alignment (event CLI subset)', () => {
+      it('does not silently discard an unsupported Reminders section', () => {
+        expect(() =>
+          CreateReminderSchema.parse({ title: 'Test', section: 'Work' }),
+        ).toThrow(/EventKit/);
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'test', targetSection: 'Work' }),
+        ).toThrow(/EventKit/);
+        expect(() =>
+          ReadRemindersSchema.parse({ filterSection: 'Work' }),
+        ).toThrow(/EventKit/);
+      });
+
+      it('keeps create alarms for a timed due date', () => {
+        const parsed = CreateReminderSchema.parse({
+          title: 'Notify me',
+          dueDate: '2027-01-15 10:00:00',
+          alarms: [0, 60],
+        });
+        expect(parsed.alarms).toEqual([0, 60]);
+      });
+
+      it.each([
+        { alarms: [-1] },
+        { alarms: [1.5] },
+        { addAlarms: [-5] },
+      ])('rejects non-integer or negative alarm minutes: %j', (fields) => {
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'rem-1', ...fields }),
+        ).toThrow();
+      });
+
+      it.each([
+        { addAlarms: [15] },
+        { addAlarms: [] },
+        { clearAlarms: true },
+      ])('rejects update-only alarm fields on create: %j', (fields) => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'Notify me',
+            dueDate: '2027-01-15 10:00:00',
+            ...fields,
+          }),
+        ).toThrow(/only supported on update/);
+      });
+
+      it.each([
+        undefined,
+        '2027-01-15',
+      ])('rejects create alarms when dueDate is %s', (dueDate) => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'Notify me',
+            dueDate,
+            alarms: [0],
+          }),
+        ).toThrow(/need a due date with a time/);
+      });
+
+      it('allows an empty create alarms array without a due time', () => {
+        expect(() =>
+          CreateReminderSchema.parse({ title: 'Quiet', alarms: [] }),
+        ).not.toThrow();
+      });
+
+      it.each([
+        { alarms: [0] },
+        { addAlarms: [15] },
+      ])('rejects update %j with a date-only dueDate', (fields) => {
+        expect(() =>
+          UpdateReminderSchema.parse({
+            id: 'rem-1',
+            dueDate: '2027-01-15',
+            ...fields,
+          }),
+        ).toThrow(/need a due date with a time/);
+      });
+
+      it.each([
+        { alarms: [0] },
+        { addAlarms: [15] },
+        { alarms: [], dueDate: '2027-01-15' },
+        { addAlarms: [], dueDate: '2027-01-15' },
+        { clearAlarms: true, dueDate: '2027-01-15' },
+        { alarms: [0], dueDate: '2027-01-15T10:00:00Z' },
+        { alarms: [0], clearAlarms: false },
+      ])('accepts update alarm fields: %j', (fields) => {
+        expect(
+          UpdateReminderSchema.parse({ id: 'rem-1', ...fields }),
+        ).toMatchObject(fields);
+      });
+
+      it.each([
+        { alarms: [0], addAlarms: [15] },
+        { alarms: [], clearAlarms: true },
+        { addAlarms: [15], clearAlarms: true },
+      ])('rejects more than one alarm mode: %j', (fields) => {
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'rem-1', ...fields }),
+        ).toThrow(/Choose only one of alarms, addAlarms, or clearAlarms\./);
+      });
+
       it('CreateReminderSchema keeps the fields event reminders create accepts', () => {
         const parsed = CreateReminderSchema.parse({
           title: 'Aligned reminder',
@@ -966,10 +1137,9 @@ describe('ValidationSchemas', () => {
         expect(parsed.subtasks).toEqual(['Step 1']);
       });
 
-      it('CreateReminderSchema silently strips dropped fields (alarms, recurrence, locationTrigger, startDate, location, completed)', () => {
+      it('keeps locationTrigger and strips unsupported fields on create', () => {
         const parsed = CreateReminderSchema.parse({
           title: 'Trimmed',
-          alarms: [{ relativeOffset: -900 }],
           recurrenceRules: [{ frequency: 'weekly', interval: 1 }],
           locationTrigger: {
             title: 'Office',
@@ -982,9 +1152,13 @@ describe('ValidationSchemas', () => {
           completed: true,
         }) as Record<string, unknown>;
 
-        expect(parsed.alarms).toBeUndefined();
         expect(parsed.recurrenceRules).toBeUndefined();
-        expect(parsed.locationTrigger).toBeUndefined();
+        expect(parsed.locationTrigger).toEqual({
+          title: 'Office',
+          latitude: 1,
+          longitude: 2,
+          proximity: 'enter',
+        });
         expect(parsed.startDate).toBeUndefined();
         expect(parsed.location).toBeUndefined();
         expect(parsed.completed).toBeUndefined();
@@ -1009,32 +1183,15 @@ describe('ValidationSchemas', () => {
         expect(parsed.removeTags).toEqual(['todo']);
       });
 
-      it('UpdateReminderSchema silently strips dropped fields (alarms, recurrence, locationTrigger, location, completionDate)', () => {
+      it('strips legacy recurrenceRules, location and completionDate on update', () => {
         const parsed = UpdateReminderSchema.parse({
           id: 'rem-1',
-          alarms: [{ absoluteDate: '2024-01-15T10:15:00Z' }],
           recurrenceRules: [{ frequency: 'monthly', interval: 1 }],
-          clearAlarms: true,
-          locationTrigger: {
-            title: 'Office',
-            latitude: 1,
-            longitude: 2,
-            proximity: 'enter',
-          },
-          clearLocationTrigger: true,
           location: 'Office',
           completionDate: '2024-01-16T10:00:00Z',
         }) as Record<string, unknown>;
 
-        for (const field of [
-          'alarms',
-          'recurrenceRules',
-          'clearAlarms',
-          'locationTrigger',
-          'clearLocationTrigger',
-          'location',
-          'completionDate',
-        ]) {
+        for (const field of ['recurrenceRules', 'location', 'completionDate']) {
           expect(parsed[field]).toBeUndefined();
         }
       });

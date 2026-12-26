@@ -72,6 +72,15 @@ describe('build-event.mjs EventKit metadata', () => {
     );
   });
 
+  it('requests Automation permission for the Reminders move fallback', () => {
+    expect(infoPlist).toMatch(
+      /NSAppleEventsUsageDescription<\/key>\s*<string>[^<]+/,
+    );
+    expect(entitlements).toMatch(
+      /com\.apple\.security\.automation\.apple-events<\/key>\s*<true\s*\/>/,
+    );
+  });
+
   it('does not build or sign a responsibility-disclaim helper', () => {
     expect(buildScript).not.toMatch(/disclaim/i);
   });

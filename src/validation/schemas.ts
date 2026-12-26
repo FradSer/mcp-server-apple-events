@@ -477,6 +477,8 @@ const PositiveRecurrenceInteger = z
   .min(1)
   .max(Number.MAX_SAFE_INTEGER);
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export const ReminderRecurrenceSchema = z
   .object({
     frequency: z
@@ -485,7 +487,7 @@ export const ReminderRecurrenceSchema = z
       .pipe(z.enum(['daily', 'weekly', 'monthly', 'yearly'])),
     interval: PositiveRecurrenceInteger.optional(),
     endDate: SafeDateSchema.refine(
-      (value) => value === undefined || /^\d{4}-\d{2}-\d{2}$/.test(value),
+      (value) => value === undefined || DATE_ONLY_PATTERN.test(value),
       'Recurrence endDate must use YYYY-MM-DD',
     ),
     occurrenceCount: PositiveRecurrenceInteger.optional(),
@@ -527,6 +529,82 @@ export const ReminderRecurrenceSchema = z
     }
   });
 
+/**
+ * Location-based alarm for a reminder (EKAlarm + EKStructuredLocation).
+ * Maps to `event reminders create|update --location --latitude --longitude
+ * [--radius] [--proximity]`. Coordinates are required: the CLI does not
+ * geocode street addresses.
+ */
+export const LocationTriggerInputSchema = z
+  .object({
+    title: createSafeTextSchema(
+      1,
+      VALIDATION.MAX_LOCATION_LENGTH,
+      'Location title',
+    ),
+    latitude: z
+      .number()
+      .finite()
+      .min(-90, 'Latitude must be between -90 and 90')
+      .max(90, 'Latitude must be between -90 and 90'),
+    longitude: z
+      .number()
+      .finite()
+      .min(-180, 'Longitude must be between -180 and 180')
+      .max(180, 'Longitude must be between -180 and 180'),
+    radius: z
+      .number()
+      .finite()
+      .positive('Radius must be greater than 0 meters')
+      .max(100000, 'Radius cannot exceed 100000 meters')
+      .optional(),
+    proximity: z.enum(['enter', 'leave']).optional(),
+  })
+  .strict()
+  .optional();
+
+// The CLI counts alarm minutes back from the due time, so a date-only due
+// date leaves nothing to count from.
+const ALARM_NEEDS_DUE_TIME =
+  "Alarms need a due date with a time; set dueDate as 'YYYY-MM-DD HH:mm:ss'";
+
+function checkAlarmModes(
+  value: {
+    alarms?: number[] | undefined;
+    addAlarms?: number[] | undefined;
+    clearAlarms?: boolean | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const alarmModes = [
+    value.alarms !== undefined,
+    value.addAlarms !== undefined,
+    value.clearAlarms === true,
+  ].filter(Boolean).length;
+  if (alarmModes > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['alarms'],
+      message: 'Choose only one of alarms, addAlarms, or clearAlarms.',
+    });
+  }
+}
+
+const ReminderAlarmFields = {
+  alarms: AlarmMinutesSchema.optional(),
+  addAlarms: AlarmMinutesSchema.optional(),
+  clearAlarms: z.boolean().optional(),
+};
+
+// Zod otherwise strips unknown fields, silently broadening a filtered read
+// or reporting a successful write to a section that EventKit cannot address.
+const UnsupportedSection = z
+  .never({
+    invalid_type_error:
+      'EventKit does not expose Reminders sections. Use lists or tags instead.',
+  })
+  .optional();
+
 /** Fields accepted by `event reminders create`. */
 const BaseReminderFields = {
   title: SafeTextSchema,
@@ -534,10 +612,13 @@ const BaseReminderFields = {
   note: SafeNoteSchema,
   url: SafeUrlSchema,
   targetList: SafeListNameSchema,
+  section: UnsupportedSection,
+  targetSection: UnsupportedSection,
   priority: PriorityValueSchema,
   tags: TagArraySchema,
   subtasks: SubtaskTitleArraySchema,
   recurrence: ReminderRecurrenceSchema.optional(),
+  locationTrigger: LocationTriggerInputSchema,
 };
 
 export const SafeIdSchema = z.string().min(1, 'ID cannot be empty');
@@ -546,8 +627,37 @@ export const SafeIdSchema = z.string().min(1, 'ID cannot be empty');
  * Tool-specific validation schemas
  */
 export const CreateReminderSchema = z
-  .object({ ...BaseReminderFields, clearRecurrence: z.boolean().optional() })
+  .object({
+    ...BaseReminderFields,
+    ...ReminderAlarmFields,
+    clearLocationTrigger: z.boolean().optional(),
+    clearRecurrence: z.boolean().optional(),
+  })
   .superRefine((value, ctx) => {
+    if (value.clearLocationTrigger === true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['clearLocationTrigger'],
+        message: 'clearLocationTrigger is only supported on update',
+      });
+    }
+    if (value.addAlarms !== undefined || value.clearAlarms === true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['alarms'],
+        message: 'addAlarms and clearAlarms are only supported on update',
+      });
+    }
+    if (
+      value.alarms?.length &&
+      (value.dueDate === undefined || DATE_ONLY_PATTERN.test(value.dueDate))
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dueDate'],
+        message: ALARM_NEEDS_DUE_TIME,
+      });
+    }
     if (value.clearRecurrence === true) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -568,6 +678,8 @@ export const ReadRemindersSchema = z
   .object({
     id: SafeIdSchema.optional(),
     filterList: SafeListNameSchema,
+    section: UnsupportedSection,
+    filterSection: UnsupportedSection,
     showCompleted: z.boolean().optional().default(false),
     search: SafeSearchSchema,
     dueWithin: DueWithinEnum,
@@ -599,6 +711,7 @@ export const ReadRemindersSchema = z
 /** Fields accepted by `event reminders update`. */
 export const UpdateReminderSchema = z
   .object({
+    ...ReminderAlarmFields,
     id: SafeIdSchema,
     title: SafeTextSchema.optional(),
     startDate: SafeDateSchema,
@@ -607,12 +720,16 @@ export const UpdateReminderSchema = z
     url: SafeUrlSchema,
     completed: z.boolean().optional(),
     targetList: SafeListNameSchema,
+    section: UnsupportedSection,
+    targetSection: UnsupportedSection,
     priority: PriorityValueSchema,
     tags: TagArraySchema,
     addTags: TagArraySchema,
     removeTags: TagArraySchema,
     recurrence: ReminderRecurrenceSchema.optional(),
     clearRecurrence: z.boolean().optional(),
+    locationTrigger: LocationTriggerInputSchema,
+    clearLocationTrigger: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.recurrence !== undefined && value.clearRecurrence === true) {
@@ -620,6 +737,27 @@ export const UpdateReminderSchema = z
         code: z.ZodIssueCode.custom,
         path: ['clearRecurrence'],
         message: 'Use either recurrence or clearRecurrence, not both',
+      });
+    }
+    checkAlarmModes(value, ctx);
+    // Without a dueDate in this call, the CLI checks the stored one.
+    if (
+      (value.alarms?.length || value.addAlarms?.length) &&
+      value.dueDate !== undefined &&
+      DATE_ONLY_PATTERN.test(value.dueDate)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dueDate'],
+        message: ALARM_NEEDS_DUE_TIME,
+      });
+    }
+    if (value.clearLocationTrigger && value.locationTrigger) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['clearLocationTrigger'],
+        message:
+          'Use either locationTrigger or clearLocationTrigger, not both.',
       });
     }
   });
@@ -704,20 +842,7 @@ export const UpdateCalendarEventSchema = z
     availability: WritableAvailabilitySchema,
     attendees: AttendeesSchema,
   })
-  .superRefine((value, ctx) => {
-    const alarmModes = [
-      value.alarms !== undefined,
-      value.addAlarms !== undefined,
-      value.clearAlarms === true,
-    ].filter(Boolean).length;
-    if (alarmModes > 1) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['alarms'],
-        message: 'Choose only one of alarms, addAlarms, or clearAlarms.',
-      });
-    }
-  });
+  .superRefine(checkAlarmModes);
 
 export const DeleteCalendarEventSchema = z.object({
   id: SafeIdSchema,

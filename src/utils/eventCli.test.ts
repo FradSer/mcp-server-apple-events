@@ -95,6 +95,78 @@ describe('eventCli', () => {
     delete process.env.EVENTKIT_CLI_TIMEOUT_MS;
   });
 
+  describe('reminder CLI compatibility', () => {
+    it.each([
+      ['create', '--alarm=0'],
+      ['update', '--alarm=10'],
+      ['update', '--add-alarm=60'],
+      ['update', '--clear-alarms'],
+      ['update', '--list=Work'],
+      ['create', '--location=Home'],
+      ['update', '--latitude=30'],
+      ['update', '--longitude=-10'],
+      ['update', '--radius=100'],
+      ['update', '--proximity=leave'],
+      ['update', '--clear-location'],
+    ])('checks %s %s before sending private data or mutating a reminder', async (action, option) => {
+      respondWith({
+        stdout: '  --alarm-test  --list-name  --clear-alarms-all',
+      });
+      await expect(
+        executeEventCliJson([
+          'reminders',
+          action,
+          '--title=Private',
+          option,
+          '--json',
+        ]),
+      ).rejects.toThrow(/bundled event CLI.*No changes/);
+      expect(mockExecFile).toHaveBeenCalledTimes(1);
+      expect(mockExecFile.mock.calls[0]?.[1]).toEqual([
+        'reminders',
+        action,
+        '--help',
+      ]);
+    });
+
+    it('only issues a single write when the CLI supports all requested options', async () => {
+      respondWith({ stdout: '{"id":"new"}' });
+      mockExecFile.mockImplementationOnce(((
+        _file: string,
+        _args: string[],
+        _options: ExecFileOptions,
+        callback: NonNullable<ExecFileCallback>,
+      ) => {
+        callback(null, '  -l, --list <list>\n  --alarm <alarm> ...', '');
+        return {} as ChildProcess;
+      }) as unknown as typeof execFile);
+      const args = [
+        'reminders',
+        'update',
+        '--list=Work',
+        '--alarm=0',
+        '--json',
+      ];
+      await expect(executeEventCliJson(args)).resolves.toEqual({ id: 'new' });
+      expect(mockExecFile).toHaveBeenCalledTimes(2);
+      expect(mockExecFile.mock.calls[1]?.[1]).toEqual(args);
+    });
+
+    it('does not probe for pre-existing create --list support', async () => {
+      respondWith({ stdout: '{"id":"1"}' });
+      const args = [
+        'reminders',
+        'create',
+        '--list=Work',
+        '--title=--alarm=0',
+        '--json',
+      ];
+      await executeEventCliJson(args);
+      expect(mockExecFile).toHaveBeenCalledTimes(1);
+      expect(mockExecFile.mock.calls[0]?.[1]).toEqual(args);
+    });
+  });
+
   describe('executeEventCliJson — success', () => {
     it('parses raw JSON array from stdout (no envelope)', async () => {
       respondWith({
@@ -270,6 +342,8 @@ describe('eventCli', () => {
       } catch (thrown) {
         expect(thrown).toBeInstanceOf(CliPermissionError);
         expect((thrown as CliPermissionError).domain).toBe('calendars');
+        expect((thrown as Error).message).toMatch(/Node.*entitlement/);
+        expect(mockExecFile).toHaveBeenCalledTimes(1);
       }
     });
 

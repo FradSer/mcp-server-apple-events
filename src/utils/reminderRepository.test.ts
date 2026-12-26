@@ -9,9 +9,8 @@
  *               set, including reminder recurrence rules.
  *   - lists    → `event reminders lists list|create|update|delete` with
  *               name→id resolution for update/delete.
- *   - guards   → cross-list moves must surface a clean `CliUserError`
- *               instead of silently dropping the change (un-completing is
- *               supported by the CLI and passes straight through).
+ *   - alarms   → minutes-before-due flags and list moves on update
+ *               (un-completing passes straight through).
  */
 
 import type { Reminder, ReminderList } from '../types/index.js';
@@ -71,6 +70,7 @@ const reminderFixture = (overrides: Partial<ReminderJSON> = {}): ReminderJSON =>
 describe('ReminderRepository (event CLI backend)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockJson.mockReset();
     mockApplyReminderFilters.mockImplementation(
       (reminders: Reminder[], _filters: ReminderFilters) => reminders,
     );
@@ -408,6 +408,25 @@ describe('ReminderRepository (event CLI backend)', () => {
   });
 
   describe('findAllLists', () => {
+    it('checks again when the first catalog read is empty', async () => {
+      mockJson
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'list-1', title: 'Shared' }]);
+
+      await expect(reminderRepository.findAllLists()).resolves.toEqual([
+        { id: 'list-1', title: 'Shared' },
+      ]);
+      expect(mockJson).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retry a catalog error', async () => {
+      const error = new Error('permission denied');
+      mockJson.mockRejectedValueOnce(error);
+
+      await expect(reminderRepository.findAllLists()).rejects.toBe(error);
+      expect(mockJson).toHaveBeenCalledTimes(1);
+    });
+
     it('issues `reminders lists list --json` and normalizes color', async () => {
       const lists: ListJSON[] = [
         { id: 'list-1', title: 'Work', color: '#FF0000' },
@@ -488,6 +507,28 @@ describe('ReminderRepository (event CLI backend)', () => {
       expect(result).toEqual(saved);
     });
 
+    it('sends recurrence and location together', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+      await reminderRepository.createReminder({
+        title: 'Combined',
+        dueDate: '2027-01-15',
+        recurrence: { frequency: 'weekly' },
+        locationTrigger: { title: 'Home', latitude: 41, longitude: -82 },
+      });
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Combined',
+        '--due=2027-01-15',
+        '--recurrence=weekly',
+        '--location=Home',
+        '--latitude=41',
+        '--longitude=-82',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
     it('maps monthly dates and mixed weekday tokens to CSV', async () => {
       mockJson.mockResolvedValueOnce(reminderFixture());
       await reminderRepository.createReminder({
@@ -527,9 +568,132 @@ describe('ReminderRepository (event CLI backend)', () => {
         '--json',
       ]);
     });
+
+    it('appends location-alarm flags, using the attached form for negative coordinates', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'created' }));
+
+      await reminderRepository.createReminder({
+        title: 'Visit shop',
+        locationTrigger: {
+          title: 'North Library',
+          latitude: 41.4028486,
+          longitude: -82.1197902,
+          radius: 150,
+          proximity: 'leave',
+        },
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Visit shop',
+        '--location=North Library',
+        '--latitude=41.4028486',
+        '--longitude=-82.1197902',
+        '--radius=150',
+        '--proximity=leave',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
+    it('leaves radius and proximity to the CLI defaults when omitted', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'created' }));
+
+      await reminderRepository.createReminder({
+        title: 'Home',
+        locationTrigger: { title: 'Home', latitude: 41.4, longitude: -82.2 },
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'create',
+        '--title=Home',
+        '--location=Home',
+        '--latitude=41.4',
+        '--longitude=-82.2',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
   });
 
   describe('updateReminder', () => {
+    it('passes location-alarm flags on update', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'rem-loc' }));
+
+      await reminderRepository.updateReminder({
+        id: 'rem-loc',
+        locationTrigger: {
+          title: 'Office',
+          latitude: 40.7128,
+          longitude: -74.006,
+          proximity: 'enter',
+        },
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'update',
+        '--id=rem-loc',
+        '--location=Office',
+        '--latitude=40.7128',
+        '--longitude=-74.006',
+        '--proximity=enter',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
+    it('combines a move with both alarm types without enabling Shortcuts', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'moved' }));
+      const saved = await reminderRepository.updateReminder({
+        id: 'original',
+        list: 'Errands',
+        alarms: [0, 60],
+        locationTrigger: {
+          title: 'Library',
+          latitude: 10,
+          longitude: -20,
+          proximity: 'leave',
+        },
+      });
+      expect(mockJson).toHaveBeenCalledTimes(1);
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'update',
+        '--id=original',
+        '--list=Errands',
+        '--alarm=0',
+        '--alarm=60',
+        '--location=Library',
+        '--latitude=10',
+        '--longitude=-20',
+        '--proximity=leave',
+        '--no-shortcuts',
+        '--json',
+      ]);
+      expect(saved.id).toBe('moved');
+    });
+
+    it('passes --clear-location when clearLocationTrigger is set', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture({ id: 'rem-loc' }));
+
+      await reminderRepository.updateReminder({
+        id: 'rem-loc',
+        clearLocationTrigger: true,
+      });
+
+      expect(mockJson).toHaveBeenCalledWith([
+        'reminders',
+        'update',
+        '--id=rem-loc',
+        '--clear-location',
+        '--no-shortcuts',
+        '--json',
+      ]);
+    });
+
     it('passes the supported flag subset and adds --completed <bool> when isCompleted is set', async () => {
       mockJson.mockResolvedValueOnce(reminderFixture({ id: 'rem-1' }));
 
@@ -639,12 +803,87 @@ describe('ReminderRepository (event CLI backend)', () => {
       expect(callArgs).not.toContain('--completed');
     });
 
-    // The cross-list move guard lives in handleUpdateReminder
-    // (src/tools/handlers/reminderHandlers.ts) so the handler's existing
-    // findReminderById fetch is shared with the notes-rebuild path; see
-    // handlers.test.ts for coverage. Un-completing (`--completed false`) is
+    // Un-completing (`--completed false`) is
     // supported by the `event` CLI since v0.5.0 (commit 564bd4b) — the test
     // above pins the value-passing contract.
+  });
+
+  describe('alarms and list moves', () => {
+    const argv = (): string[] => mockJson.mock.calls[0]?.[0] ?? [];
+    const optionValues = (flag: string): string[] =>
+      argv()
+        .filter((arg) => arg.startsWith(`${flag}=`))
+        .map((arg) => arg.slice(flag.length + 1));
+
+    it('repeats --alarm on create', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.createReminder({
+        title: 'Notify',
+        dueDate: '2027-01-15 10:00:00',
+        alarms: [0, 60],
+      });
+
+      expect(optionValues('--alarm')).toEqual(['0', '60']);
+    });
+
+    it('repeats --alarm on update to replace alarms', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({
+        id: 'rem-1',
+        alarms: [0, 60],
+      });
+
+      expect(optionValues('--alarm')).toEqual(['0', '60']);
+      expect(argv()).not.toContain('--clear-alarms');
+    });
+
+    it.each([
+      { alarms: [] },
+      { clearAlarms: true },
+    ])('sends --clear-alarms for %j', async (fields) => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({ id: 'rem-1', ...fields });
+
+      expect(argv()).toContain('--clear-alarms');
+      expect(optionValues('--alarm')).toEqual([]);
+    });
+
+    it('repeats --add-alarm to append', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({
+        id: 'rem-1',
+        addAlarms: [5, 20],
+      });
+
+      expect(optionValues('--add-alarm')).toEqual(['5', '20']);
+      expect(argv()).not.toContain('--clear-alarms');
+    });
+
+    it('sends --list and returns the id the CLI reports', async () => {
+      mockJson.mockResolvedValueOnce(
+        reminderFixture({ id: 'rem-new-id', list: 'Personal' }),
+      );
+
+      const result = await reminderRepository.updateReminder({
+        id: 'rem-1',
+        list: 'Personal',
+      });
+
+      expect(optionValues('--list')).toEqual(['Personal']);
+      expect(result.id).toBe('rem-new-id');
+    });
+
+    it('sends no alarm or list flags when none are given', async () => {
+      mockJson.mockResolvedValueOnce(reminderFixture());
+
+      await reminderRepository.updateReminder({ id: 'rem-1' });
+
+      expect(argv().join(' ')).not.toMatch(/alarm|--list/);
+    });
   });
 
   // The `dueDate` and `startDate` tool schemas advertise more shapes than the
