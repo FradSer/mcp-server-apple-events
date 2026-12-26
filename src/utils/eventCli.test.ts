@@ -102,6 +102,12 @@ describe('eventCli', () => {
       ['update', '--add-alarm=60'],
       ['update', '--clear-alarms'],
       ['update', '--list=Work'],
+      ['create', '--location=Home'],
+      ['update', '--latitude=30'],
+      ['update', '--longitude=-10'],
+      ['update', '--radius=100'],
+      ['update', '--proximity=leave'],
+      ['update', '--clear-location'],
     ])('checks %s %s before sending private data or mutating a reminder', async (action, option) => {
       respondWith({
         stdout: '  --alarm-test  --list-name  --clear-alarms-all',

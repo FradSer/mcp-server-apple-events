@@ -11,3 +11,9 @@ Feature: Verify the native helper on pull requests
     Then the packaged binary matches the verified one and reports the source version
     And the downloaded archive identifies both source commits and their checksums
     And no code or package is pushed or published
+
+  Scenario: Verify the location alarm interface without writing a reminder
+    Given a helper built for the location alarm feature
+    When the check reads reminder creation and update help
+    Then both commands expose location, latitude, longitude, radius and proximity
+    And only update requires the clear-location flag

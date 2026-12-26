@@ -8,6 +8,7 @@
  */
 
 import type {
+  LocationTriggerInput,
   Reminder,
   ReminderList,
   ReminderRecurrenceInput,
@@ -54,6 +55,23 @@ const mapAlarmType = (
   alarmType: string | null | undefined,
 ): AlarmType | undefined =>
   alarmType && isValidAlarmType(alarmType) ? alarmType : undefined;
+
+/**
+ * Appends the `event` CLI's location-alarm flags. The CLI requires
+ * `--location`, `--latitude` and `--longitude` together; `--radius` and
+ * `--proximity` fall back to the CLI defaults (100 m, `enter`) when omitted.
+ */
+const addLocationTriggerArgs = (
+  args: string[],
+  trigger: LocationTriggerInput | undefined,
+): void => {
+  if (!trigger) return;
+  addArg(args, '--location', trigger.title);
+  addArg(args, '--latitude', String(trigger.latitude));
+  addArg(args, '--longitude', String(trigger.longitude));
+  addOptionalNumberArg(args, '--radius', trigger.radius);
+  addOptionalArg(args, '--proximity', trigger.proximity);
+};
 
 /**
  * `event` returns reminders without a top-level `locationTrigger` field —
@@ -365,6 +383,7 @@ class ReminderRepository implements IReminderRepository {
     for (const minutes of data.alarms ?? []) {
       addArg(args, '--alarm', String(minutes));
     }
+    addLocationTriggerArgs(args, data.locationTrigger);
     // Skip the AdvancedReminderEdit Shortcut path — tags / subtasks live in
     // the notes field (see tagUtils / subtaskUtils).
     args.push('--no-shortcuts', '--json');
@@ -389,6 +408,10 @@ class ReminderRepository implements IReminderRepository {
       args.push('--clear-recurrence');
     }
     addAlarmUpdateArgs(args, data);
+    addLocationTriggerArgs(args, data.locationTrigger);
+    if (data.clearLocationTrigger) {
+      args.push('--clear-location');
+    }
     args.push('--no-shortcuts', '--json');
     return executeEventCliJson<ReminderJSON>(args);
   }

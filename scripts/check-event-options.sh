@@ -17,12 +17,13 @@ check_options() {
 check_options reminders list --start --end
 check_options reminders get --id
 common=(
+  --location --latitude --longitude --radius --proximity
   --alarm --list --no-shortcuts --json --recurrence --recurrence-interval
   --recurrence-end --recurrence-count --recurrence-days
   --recurrence-days-of-month --recurrence-months
 )
 check_options reminders create "${common[@]}"
-check_options reminders update "${common[@]}" --add-alarm --clear-alarms --clear-recurrence
+check_options reminders update "${common[@]}" --add-alarm --clear-alarms --clear-recurrence --clear-location
 check_options calendar get --id
 check_options calendar calendars --json
 check_options calendar create --url --availability

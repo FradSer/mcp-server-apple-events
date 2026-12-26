@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Write reminder location alarms with `locationTrigger`. Remove them with `clearLocationTrigger` on update. Time alerts are controlled independently.
 - **Reminder alarms are writable** — `reminders_tasks` accepts `alarms` (minutes before the due date, `0` = at the due time) on create and update, plus `addAlarms` and `clearAlarms` on update. A timed reminder does not notify without an alarm.
 - **Reminders can move between lists** — `targetList` on update now moves the reminder. A move may change the reminder's ID, so use the returned one.
 

@@ -61,6 +61,11 @@ export interface LocationTrigger {
   proximity: LocationProximity; // Trigger on arrival or departure
 }
 
+/** A write may omit proximity to use the CLI default (enter). */
+export type LocationTriggerInput = Omit<LocationTrigger, 'proximity'> & {
+  proximity?: LocationProximity;
+};
+
 /**
  * Structured location interface (EventKit EKStructuredLocation)
  */
@@ -305,6 +310,9 @@ export interface RemindersToolArgs extends BaseToolArgs {
   subtasks?: string[];
   targetList?: string;
   endDate?: string; // read only: due-date window end
+  // Location-based alarm (create/update)
+  locationTrigger?: LocationTriggerInput;
+  clearLocationTrigger?: boolean; // update only
 }
 
 /**

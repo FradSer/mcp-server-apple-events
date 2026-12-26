@@ -414,10 +414,17 @@ async function checkReminderOptions(launch: ResolvedLaunch, args: string[]) {
   const [domain, action] = args;
   if (domain !== 'reminders' || (action !== 'create' && action !== 'update'))
     return;
-  const flags =
-    action === 'create'
-      ? ['--alarm']
-      : ['--alarm', '--add-alarm', '--clear-alarms', '--list'];
+  const flags = [
+    '--alarm',
+    '--location',
+    '--latitude',
+    '--longitude',
+    '--radius',
+    '--proximity',
+  ];
+  if (action === 'update') {
+    flags.push('--add-alarm', '--clear-alarms', '--list', '--clear-location');
+  }
   const requested = flags.filter((flag) =>
     args.some((arg) => arg === flag || arg.startsWith(`${flag}=`)),
   );

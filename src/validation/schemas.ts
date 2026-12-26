@@ -529,6 +529,40 @@ export const ReminderRecurrenceSchema = z
     }
   });
 
+/**
+ * Location-based alarm for a reminder (EKAlarm + EKStructuredLocation).
+ * Maps to `event reminders create|update --location --latitude --longitude
+ * [--radius] [--proximity]`. Coordinates are required: the CLI does not
+ * geocode street addresses.
+ */
+export const LocationTriggerInputSchema = z
+  .object({
+    title: createSafeTextSchema(
+      1,
+      VALIDATION.MAX_LOCATION_LENGTH,
+      'Location title',
+    ),
+    latitude: z
+      .number()
+      .finite()
+      .min(-90, 'Latitude must be between -90 and 90')
+      .max(90, 'Latitude must be between -90 and 90'),
+    longitude: z
+      .number()
+      .finite()
+      .min(-180, 'Longitude must be between -180 and 180')
+      .max(180, 'Longitude must be between -180 and 180'),
+    radius: z
+      .number()
+      .finite()
+      .positive('Radius must be greater than 0 meters')
+      .max(100000, 'Radius cannot exceed 100000 meters')
+      .optional(),
+    proximity: z.enum(['enter', 'leave']).optional(),
+  })
+  .strict()
+  .optional();
+
 // The CLI counts alarm minutes back from the due time, so a date-only due
 // date leaves nothing to count from.
 const ALARM_NEEDS_DUE_TIME =
@@ -584,6 +618,7 @@ const BaseReminderFields = {
   tags: TagArraySchema,
   subtasks: SubtaskTitleArraySchema,
   recurrence: ReminderRecurrenceSchema.optional(),
+  locationTrigger: LocationTriggerInputSchema,
 };
 
 export const SafeIdSchema = z.string().min(1, 'ID cannot be empty');
@@ -595,9 +630,17 @@ export const CreateReminderSchema = z
   .object({
     ...BaseReminderFields,
     ...ReminderAlarmFields,
+    clearLocationTrigger: z.boolean().optional(),
     clearRecurrence: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.clearLocationTrigger === true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['clearLocationTrigger'],
+        message: 'clearLocationTrigger is only supported on update',
+      });
+    }
     if (value.addAlarms !== undefined || value.clearAlarms === true) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -685,6 +728,8 @@ export const UpdateReminderSchema = z
     removeTags: TagArraySchema,
     recurrence: ReminderRecurrenceSchema.optional(),
     clearRecurrence: z.boolean().optional(),
+    locationTrigger: LocationTriggerInputSchema,
+    clearLocationTrigger: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.recurrence !== undefined && value.clearRecurrence === true) {
@@ -705,6 +750,14 @@ export const UpdateReminderSchema = z
         code: z.ZodIssueCode.custom,
         path: ['dueDate'],
         message: ALARM_NEEDS_DUE_TIME,
+      });
+    }
+    if (value.clearLocationTrigger && value.locationTrigger) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['clearLocationTrigger'],
+        message:
+          'Use either locationTrigger or clearLocationTrigger, not both.',
       });
     }
   });

@@ -52,26 +52,42 @@ describe('macOS pull request checks', () => {
           '--clear-alarms',
           '--list',
           '--no-shortcuts',
+          '--location',
+          '--latitude',
+          '--longitude',
+          '--radius',
+          '--proximity',
+          '--clear-location',
           '--recurrence-days-of-month',
           '--clear-url',
         ]),
       );
-      const run = (options: string[]) => {
+      const supported = flags ?? [];
+      const run = (options: string[], command = '') => {
         writeFileSync(
           join(bin, 'event'),
           `#!/bin/sh
 test "$#" -eq 3 && test "$3" = --help || exit 9
+if test -n '${command}' && test "$1 $2" != 'reminders ${command}'; then
+  printf '%s\\n' '${supported.join(' ')}'
+  exit 0
+fi
 printf '%s\\n' '${options.join(' ')}'
 `,
           { mode: 0o755 },
         );
         execFileSync('/bin/bash', [verify], { cwd, stdio: 'pipe' });
       };
-      const supported = flags ?? [];
       run(supported);
       expect(() =>
         run(supported.map((flag) => (flag === '--alarm' ? '--alarms' : flag))),
       ).toThrow();
+      const noLatitude = supported.filter((flag) => flag !== '--latitude');
+      expect(() => run(noLatitude, 'create')).toThrow();
+      expect(() => run(noLatitude, 'update')).toThrow();
+      const noClear = supported.filter((flag) => flag !== '--clear-location');
+      expect(() => run(noClear, 'update')).toThrow();
+      run(noClear, 'create');
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

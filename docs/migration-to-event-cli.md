@@ -4,7 +4,7 @@
 standalone [`event`](https://github.com/FradSer/event) CLI. The two projects
 now share one EventKit codebase. The initial migration dropped MCP write
 fields that the CLI did not expose. Calendar event alarms, URLs, and
-availability, reminder recurrence and alarms, and reminder list moves are now
+availability, reminder recurrence, time and location alarms, and reminder list moves are now
 writable through the CLI and MCP server. Read paths for other fields configured in Reminders.app or Calendar.app
 continue to round-trip through this server unchanged.
 
@@ -64,12 +64,17 @@ so values set inside Reminders.app or Calendar.app remain visible.
 
 | Field | Action | Workaround |
 | --- | --- | --- |
-| `locationTrigger`, `clearLocationTrigger` | create / update | Configure location-based reminders in Reminders.app. |
 | `location` (reminder text) | create / update | Set the reminder's location text from Reminders.app. |
 | `completionDate` | update | Use `completed: true` to mark complete (timestamp is set by EventKit automatically). |
 | `startDate` | create | Set it via `update` after creation; `update` still accepts `startDate`. |
 | `completed` | create | Create the reminder first, then call `update` with `completed: true`. |
 | `isCompleted: false` | update | Supported — `--completed false` un-completes (requires `event` CLI >= 0.5.0, commit 564bd4b). |
+
+Set `locationTrigger` on reminder creation or update to supply the title,
+latitude and longitude of a place. The CLI uses a 100 meter radius and alerts
+on entry by default. Override these with `radius` and `proximity` (`enter` or
+`leave`). Use `clearLocationTrigger` on update to remove location alerts.
+The CLI does not geocode addresses.
 
 Reminder `create` and `update` accept `alarms`, an array of minutes before the
 due date (`0` is at the due time). A timed reminder does not notify without one,
