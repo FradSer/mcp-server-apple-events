@@ -1,0 +1,57 @@
+{
+  "reminder": {
+    "id": "fixture-r1",
+    "title": "Errand",
+    "list": "Synthetic",
+    "isCompleted": false,
+    "isFlagged": false,
+    "priority": 5,
+    "notes": "合成提醒 🔒",
+    "url": "https://example.invalid/r",
+    "location": "Private location",
+    "dueDate": "2027-02-03 09:00:00",
+    "creationDate": "2027-01-01 00:00:00",
+    "lastModifiedDate": "2027-02-02 10:15:00",
+    "locationTrigger": {
+      "title": "Synthetic geofence",
+      "latitude": 12.345,
+      "longitude": -45.678,
+      "radius": 150,
+      "proximity": "leave"
+    },
+    "alarms": [
+      { "relativeOffset": -600 },
+      {
+        "locationTrigger": {
+          "title": "Synthetic geofence",
+          "latitude": 12.345,
+          "longitude": -45.678,
+          "radius": 150,
+          "proximity": "leave"
+        }
+      }
+    ],
+    "recurrenceRules": [
+      { "frequency": "monthly", "interval": 2, "setPositions": [-1] }
+    ]
+  },
+  "event": {
+    "id": "fixture-e1",
+    "title": "Appointment",
+    "calendar": "Synthetic",
+    "startDate": "2027-02-03 09:00:00",
+    "endDate": "2027-02-03 10:00:00",
+    "isAllDay": false,
+    "timeZone": "UTC",
+    "dateFormatVersion": 1,
+    "creationDate": "2027-01-01 00:00:00",
+    "notes": "合成日历 🗓️",
+    "url": "https://example.invalid/e",
+    "location": "Synthetic meeting room",
+    "alarms": [{ "relativeOffset": -300 }],
+    "recurrenceRules": [
+      { "frequency": "weekly", "interval": 1, "daysOfWeek": ["Wednesday"] }
+    ],
+    "attendees": [{ "url": "mailto:example@example.invalid" }]
+  }
+}

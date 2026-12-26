@@ -5,11 +5,11 @@
 
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { CalendarsToolArgs, CalendarToolArgs } from '../../types/index.js';
-import { calendarRepository } from '../../utils/calendarRepository.js';
 import {
   CliUserError,
   handleAsyncOperation,
 } from '../../utils/errorHandling.js';
+import { getRepositories } from '../../utils/repositoryFactory.js';
 import {
   CreateCalendarEventSchema,
   DeleteCalendarEventSchema,
@@ -30,7 +30,7 @@ export const handleCreateCalendarEvent = async (
       args,
       CreateCalendarEventSchema,
     );
-    const event = await calendarRepository.createEvent({
+    const event = await getRepositories().calendar.createEvent({
       title: validatedArgs.title,
       startDate: validatedArgs.startDate,
       endDate: validatedArgs.endDate,
@@ -83,16 +83,17 @@ export const handleUpdateCalendarEvent = async (
             'combined update has no safe ordering. Issue two calls.',
         );
       }
-      const { event: invited, updated } = await calendarRepository.addAttendees(
-        validatedArgs.id,
-        validatedArgs.attendees,
-      );
+      const { event: invited, updated } =
+        await getRepositories().calendar.addAttendees(
+          validatedArgs.id,
+          validatedArgs.attendees,
+        );
       return createStructuredToolResult('Invited calendar attendees.', [
         { event: invited, updated },
       ]);
     }
 
-    const event = await calendarRepository.updateEvent({
+    const event = await getRepositories().calendar.updateEvent({
       id: validatedArgs.id,
       title: validatedArgs.title,
       startDate: validatedArgs.startDate,
@@ -134,16 +135,20 @@ export const handleDeleteCalendarEvent = async (
     }
 
     if (validatedArgs.occurrenceDate) {
-      const { event, excepted } = await calendarRepository.exceptOccurrence(
-        validatedArgs.id,
-        validatedArgs.occurrenceDate,
-      );
+      const { event, excepted } =
+        await getRepositories().calendar.exceptOccurrence(
+          validatedArgs.id,
+          validatedArgs.occurrenceDate,
+        );
       return createStructuredToolResult('Excepted calendar occurrence.', [
         { event, excepted },
       ]);
     }
 
-    await calendarRepository.deleteEvent(validatedArgs.id, validatedArgs.span);
+    await getRepositories().calendar.deleteEvent(
+      validatedArgs.id,
+      validatedArgs.span,
+    );
     return createStructuredToolResult('Deleted calendar event.', [
       { id: validatedArgs.id },
     ]);
@@ -160,11 +165,13 @@ export const handleReadCalendarEvents = async (
     );
 
     if (validatedArgs.id) {
-      const event = await calendarRepository.findEventById(validatedArgs.id);
+      const event = await getRepositories().calendar.findEventById(
+        validatedArgs.id,
+      );
       return createStructuredToolResult('Read calendar events.', [event]);
     }
 
-    const events = await calendarRepository.findEvents({
+    const events = await getRepositories().calendar.findEvents({
       startDate: validatedArgs.startDate,
       endDate: validatedArgs.endDate,
       calendarName: validatedArgs.filterCalendar,
@@ -181,7 +188,7 @@ export const handleReadCalendars = async (
 ): Promise<CallToolResult> => {
   return handleAsyncOperation(async () => {
     const validatedArgs = extractAndValidateArgs(args, ReadCalendarsSchema);
-    const calendars = await calendarRepository.findCalendars({
+    const calendars = await getRepositories().calendar.findCalendars({
       startDate: validatedArgs.startDate,
       endDate: validatedArgs.endDate,
     });

@@ -8,6 +8,8 @@
 
 EventKit 后端为独立的 [`event`](https://github.com/FradSer/event) Swift CLI，以 git submodule 形式 vendor，在 `pnpm install` 时构建为 `bin/event`，无需另行 `brew install`。v1.5.0 后端切换及 `event` 尚未暴露的写入字段列表见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
 
+默认使用本机 CLI。如果要在 Linux 或另一台 Mac 上访问最近一次同步的数据，请参阅[实验性网络模式](docs/network-mode.md)。
+
 ## 目录
 
 - [功能特性](#功能特性)

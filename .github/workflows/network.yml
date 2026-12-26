@@ -1,0 +1,55 @@
+name: Sync backend tests
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run build:ts
+      - name: Check source, locked dependencies and offline tests
+        if: runner.os == 'Linux'
+        run: |
+          pnpm exec biome check
+          pnpm exec tsc --noEmit --project tsconfig.json
+          pnpm audit
+          pnpm exec jest --runInBand --testPathIgnorePatterns='(/src/e2e\.test\.ts$|\.(integration|corpus)\.test\.ts$)'
+      - name: Fetch the reference Swift codecs only for the interoperability test
+        if: runner.os == 'macOS'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FradSer/event
+          ref: 4c6338bc4d8dbefa1102ad7ec74213cfb27e943f
+          path: swift-reference
+          persist-credentials: false
+      - name: Verify synthetic Node and Swift records in both directions
+        if: runner.os == 'macOS'
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
+        run: |
+          bash scripts/test-event-encryption.sh
+          bash scripts/test-event-encryption.sh ./swift-reference
