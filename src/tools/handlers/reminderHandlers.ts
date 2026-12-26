@@ -108,6 +108,7 @@ export const handleCreateReminder = async (
         recurrence: validatedArgs.recurrence,
       }),
       alarms: validatedArgs.alarms,
+      locationTrigger: validatedArgs.locationTrigger,
     });
     return createStructuredToolResult('Created reminder.', [reminder]);
   }, 'create reminder');
@@ -160,6 +161,8 @@ export const handleUpdateReminder = async (
       alarms: validatedArgs.alarms,
       addAlarms: validatedArgs.addAlarms,
       clearAlarms: validatedArgs.clearAlarms,
+      locationTrigger: validatedArgs.locationTrigger,
+      clearLocationTrigger: validatedArgs.clearLocationTrigger,
     });
     return createStructuredToolResult('Updated reminder.', [reminder]);
   }, 'update reminder');

@@ -14,6 +14,7 @@
 import type {
   Calendar,
   CalendarEvent,
+  LocationTriggerInput,
   Reminder,
   ReminderList,
   ReminderRecurrenceInput,
@@ -156,6 +157,7 @@ export interface CreateReminderData {
   priority?: number;
   recurrence?: ReminderRecurrenceInput;
   alarms?: number[] | undefined;
+  locationTrigger?: LocationTriggerInput;
 }
 
 /** Fields accepted by `event reminders update`. */
@@ -174,6 +176,8 @@ export interface UpdateReminderData {
   alarms?: number[] | undefined;
   addAlarms?: number[] | undefined;
   clearAlarms?: boolean | undefined;
+  locationTrigger?: LocationTriggerInput;
+  clearLocationTrigger?: boolean;
 }
 
 /**

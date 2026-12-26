@@ -159,7 +159,9 @@ Cancel just the September 21 occurrence of my weekly "Team standup".
 
 The server processes natural-language requests, interacts with Apple's native Reminders and Calendar apps, and returns structured results.
 
-> A timed reminder does not notify unless `alarms` is set: values are minutes before the due date, and `[0]` notifies at the due time. Alarms need a due date with a time. On update, `alarms` replaces the time-based alarms, `addAlarms` appends, and `clearAlarms` removes them. Set `targetList` on update to move a reminder; some systems and shared lists give the moved reminder a new ID, so use the returned one. Location triggers and calendar recurrence rules are read-only; configure them in Reminders.app or Calendar.app. Reminder repeat rules can be set with `recurrence` and removed with `clearRecurrence`. Read tools preserve these values in structured records when the underlying app provides them.
+> A timed reminder does not notify unless `alarms` is set: values are minutes before the due date, and `[0]` notifies at the due time. Alarms need a due date with a time. On update, `alarms` replaces the time-based alarms, `addAlarms` appends, and `clearAlarms` removes them. Set `targetList` on update to move a reminder; some systems and shared lists give the moved reminder a new ID, so use the returned one. Calendar recurrence rules remain read-only. Reminder repeat rules can be set with `recurrence` and removed with `clearRecurrence`. Read tools preserve these values in structured records when the underlying app provides them.
+
+Use `locationTrigger` on create or update with a `title`, `latitude` and `longitude`. Coordinates must be provided. The CLI does not send addresses to a geocoding service. Optional `radius` is measured in meters (default 100), and `proximity` defaults to `enter` or can be set to `leave`. Use `clearLocationTrigger: true` on update to remove location alarms. This leaves time alarms unchanged.
 
 To notify at the due time and one week earlier, use `"alarms": [0, 10080]` on a timed reminder. The second alert is a relative time offset. EventKit does not expose Reminders sections, so use lists or tags for grouping.
 
@@ -192,7 +194,7 @@ Service-scoped tools mirror Apple Reminders and Calendar domains. All take an `a
 
 | Tool | Actions | Notes |
 | --- | --- | --- |
-| `reminders_tasks` | `read`, `create`, `update`, `delete` | Priority, tags, subtasks, alarms, list moves, repeat rules (`recurrence` / `clearRecurrence`). `startDate` is set via `update`, not `create`; on `read` it scopes the due-date window alongside `endDate`. |
+| `reminders_tasks` | `read`, `create`, `update`, `delete` | Priority, tags, subtasks, time and location alarms, list moves, repeat rules (`recurrence` / `clearRecurrence`). `startDate` is set via `update`, not `create`; on `read` it scopes the due-date window alongside `endDate`. |
 | `reminders_subtasks` | `read`, `create`, `update`, `delete`, `toggle`, `reorder` | Stored in the notes field (human-readable in Reminders.app). |
 | `reminders_lists` | `read`, `create`, `update`, `delete` | Rename via `name` → `newName`. |
 | `calendar_events` | `read`, `create`, `update`, `delete` | On reads, `startDate` and `endDate` are wall-clock values in the event's `timeZone`; timed events also include `startDateISO` and `endDateISO` as unambiguous UTC timestamps when available. Use the ISO fields to schedule or compare events. All-day events do not include them. All-day is inferred from date format. Cross-calendar moves remain unsupported. `span` scopes recurring deletes. `attendees` (update) invites addresses; `occurrenceDate` (delete) excepts one occurrence of a series — both need extra setup, see [Attendees and single occurrences](#attendees-and-single-occurrences). |
@@ -303,7 +305,7 @@ The accompanying `content` array contains a static text summary first (for examp
 
 Reminder URLs are stored in the native `url` property and in the structured `URLs:` notes block. Calendar event URLs are stored in EventKit's native URL property. Both reject unsafe URI schemes and blocked HTTP(S) addresses.
 
-> **Read-only fields**: reminder location triggers, calendar recurrence rules and structured locations, all-day toggles, and cross-calendar moves are not writable via this server. Reminder and calendar event alarms, and calendar event URLs and scheduling availability, can be set through create/update. Calendar availability writes require a calendar that supports the selected value. See [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md) for the remaining gaps.
+> **Read-only fields**: calendar recurrence rules and structured locations, all-day toggles, and cross-calendar moves are not writable via this server. Reminder and calendar event alarms, and calendar event URLs and scheduling availability, can be set through create/update. Calendar availability writes require a calendar that supports the selected value. See [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md) for the remaining gaps.
 
 ## Structured Prompt Library
 

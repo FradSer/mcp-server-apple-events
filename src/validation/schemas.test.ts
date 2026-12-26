@@ -799,6 +799,76 @@ describe('ValidationSchemas', () => {
   });
 
   describe('Tool-specific schemas', () => {
+    describe('Location trigger validation', () => {
+      const valid = {
+        title: 'Home',
+        latitude: 41.3978,
+        longitude: -82.2224,
+      };
+
+      it('accepts a minimal trigger and optional radius/proximity', () => {
+        expect(() =>
+          CreateReminderSchema.parse({ title: 'R', locationTrigger: valid }),
+        ).not.toThrow();
+        expect(
+          CreateReminderSchema.parse({
+            title: 'R',
+            locationTrigger: { ...valid, radius: 250, proximity: 'leave' },
+          }).locationTrigger,
+        ).toEqual({ ...valid, radius: 250, proximity: 'leave' });
+      });
+
+      it.each([
+        ['latitude above 90', { latitude: 90.1 }],
+        ['latitude below -90', { latitude: -90.1 }],
+        ['longitude above 180', { longitude: 180.5 }],
+        ['longitude below -180', { longitude: -181 }],
+        ['zero radius', { radius: 0 }],
+        ['oversized radius', { radius: 100001 }],
+        ['unknown proximity', { proximity: 'near' }],
+        ['empty title', { title: '' }],
+        ['unknown field', { address: 'x' }],
+      ])('rejects %s', (_label, override) => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'R',
+            locationTrigger: { ...valid, ...override },
+          }),
+        ).toThrow();
+      });
+
+      it('requires title, latitude and longitude', () => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'R',
+            locationTrigger: { title: 'Home', latitude: 41.4 },
+          }),
+        ).toThrow();
+      });
+
+      it('rejects clearLocationTrigger on create before the reminder is saved', () => {
+        expect(() =>
+          CreateReminderSchema.parse({
+            title: 'Home',
+            clearLocationTrigger: true,
+          }),
+        ).toThrow(/only supported on update/);
+      });
+
+      it('accepts clearLocationTrigger on update but not alongside a trigger', () => {
+        expect(() =>
+          UpdateReminderSchema.parse({ id: 'x', clearLocationTrigger: true }),
+        ).not.toThrow();
+        expect(() =>
+          UpdateReminderSchema.parse({
+            id: 'x',
+            locationTrigger: valid,
+            clearLocationTrigger: true,
+          }),
+        ).toThrow(/not both/);
+      });
+    });
+
     describe('Tag validation', () => {
       it('allows tags with optional leading #', () => {
         expect(() =>
@@ -1067,7 +1137,7 @@ describe('ValidationSchemas', () => {
         expect(parsed.subtasks).toEqual(['Step 1']);
       });
 
-      it('CreateReminderSchema strips other unsupported fields (recurrence, locationTrigger, startDate, location, completed)', () => {
+      it('keeps locationTrigger and strips unsupported fields on create', () => {
         const parsed = CreateReminderSchema.parse({
           title: 'Trimmed',
           recurrenceRules: [{ frequency: 'weekly', interval: 1 }],
@@ -1083,7 +1153,12 @@ describe('ValidationSchemas', () => {
         }) as Record<string, unknown>;
 
         expect(parsed.recurrenceRules).toBeUndefined();
-        expect(parsed.locationTrigger).toBeUndefined();
+        expect(parsed.locationTrigger).toEqual({
+          title: 'Office',
+          latitude: 1,
+          longitude: 2,
+          proximity: 'enter',
+        });
         expect(parsed.startDate).toBeUndefined();
         expect(parsed.location).toBeUndefined();
         expect(parsed.completed).toBeUndefined();
@@ -1108,28 +1183,15 @@ describe('ValidationSchemas', () => {
         expect(parsed.removeTags).toEqual(['todo']);
       });
 
-      it('UpdateReminderSchema strips other unsupported fields (recurrence, locationTrigger, location, completionDate)', () => {
+      it('strips legacy recurrenceRules, location and completionDate on update', () => {
         const parsed = UpdateReminderSchema.parse({
           id: 'rem-1',
           recurrenceRules: [{ frequency: 'monthly', interval: 1 }],
-          locationTrigger: {
-            title: 'Office',
-            latitude: 1,
-            longitude: 2,
-            proximity: 'enter',
-          },
-          clearLocationTrigger: true,
           location: 'Office',
           completionDate: '2024-01-16T10:00:00Z',
         }) as Record<string, unknown>;
 
-        for (const field of [
-          'recurrenceRules',
-          'locationTrigger',
-          'clearLocationTrigger',
-          'location',
-          'completionDate',
-        ]) {
+        for (const field of ['recurrenceRules', 'location', 'completionDate']) {
           expect(parsed[field]).toBeUndefined();
         }
       });

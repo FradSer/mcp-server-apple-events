@@ -155,7 +155,12 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 服务器处理自然语言请求，与 Apple 原生提醒事项和日历应用交互，并返回格式化结果。
 
-> 带时间的提醒事项只有设置了 `alarms` 才会发通知：数值为到期时间之前的分钟数，`[0]` 表示到期时通知。闹钟要求到期日期包含时间。更新时，`alarms` 替换时间闹钟，`addAlarms` 追加，`clearAlarms` 清除。更新时设置 `targetList` 可将提醒移到其他列表；部分系统和共享列表会为移动后的提醒分配新 ID，请使用返回的 ID。位置触发器为只读字段，请在「提醒事项」中设置。
+> 带时间的提醒事项只有设置了 `alarms` 才会发通知：数值为到期时间之前的分钟数，`[0]` 表示到期时通知。闹钟要求到期日期包含时间。更新时，`alarms` 替换时间闹钟，`addAlarms` 追加，`clearAlarms` 清除。更新时设置 `targetList` 可将提醒移到其他列表；部分系统和共享列表会为移动后的提醒分配新 ID，请使用返回的 ID。位置提醒和定时闹钟可分别设置。
+
+创建或更新提醒事项时，用 `locationTrigger` 提供地点名称 `title`、纬度 `latitude` 和经度 `longitude`。
+坐标为必填项，无需向外部服务发送地址。半径 `radius` 默认 100 米。
+`proximity` 默认为到达时提醒（`enter`），也可以指定离开时提醒（`leave`）。
+更新时传入 `clearLocationTrigger: true` 可单独清除位置提醒。
 
 要在到期时和提前一周各收到一次通知，请为带具体时间的提醒设置 `"alarms": [0, 10080]`。提前量按分钟计算。EventKit 尚未开放提醒事项的「分区」接口，可用列表或标签分组。
 
@@ -277,7 +282,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 `url` 字段存储在原生 `url` 属性中（可通过 Reminders.app 详情视图的 "i" 图标查看），同时以结构化 `URLs:` 块追加到备注中，便于解析与多 URL 支持。URL 接受任意合法 URI scheme（`http`、`https`、`mailto`、`tel`、`obsidian`、`shortcuts` 等）；`file`、`javascript`、`data` 等危险 scheme 会被拒绝，http(s) 主机名会经过 SSRF 黑名单校验。
 
-> **只读字段**：提醒事项的位置触发器、日历重复规则、structured location、`isAllDay` 以及跨日历搬移无法通过本服务器写入——它们原样来自 Reminders.app / Calendar.app 中配置的值。提醒事项与日历事件的闹钟，以及日历事件的 `url`/`availability`，可通过 create/update 设置。完整移除字段表与替代方案见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
+> **只读字段**：日历重复规则、structured location、`isAllDay` 以及跨日历搬移无法通过本服务器写入——它们原样来自 Reminders.app / Calendar.app 中配置的值。提醒事项与日历事件的闹钟，以及日历事件的 `url`/`availability`，可通过 create/update 设置。完整移除字段表与替代方案见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
 
 ## 结构化提示库
 

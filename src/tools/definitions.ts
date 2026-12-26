@@ -18,7 +18,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'reminders_tasks',
     description:
-      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. A timed reminder does not notify unless `alarms` is set; pass alarms: [0] (at the due time) whenever the user expects a notification. Reminders can be moved between lists. EventKit does not expose Reminders sections. Location-based triggers are read-only via this tool; configure them in Reminders.app.',
+      'Manages reminder tasks. Supports reading, creating, updating, and deleting reminders. Repeat rules can be created, replaced, or cleared. A timed reminder does not notify unless `alarms` is set; pass alarms: [0] (at the due time) whenever the user expects a notification. Reminders can be moved between lists. EventKit does not expose Reminders sections. Location-based alarms can be set or cleared independently of time alarms.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -58,6 +58,49 @@ export const TOOLS: Tool[] = [
           type: 'boolean',
           description:
             'Mark the reminder as completed/uncompleted (update only).',
+        },
+        locationTrigger: {
+          type: 'object',
+          description:
+            "Location-based alarm (create/update). Reminders.app shows this as the reminder's Location and alerts when arriving at or leaving the place. Coordinates are required; street addresses are not geocoded. On update, replaces any existing location alarm.",
+          properties: {
+            title: {
+              type: 'string',
+              description:
+                'Place name or address shown in Reminders.app (e.g., "Home" or "North Library").',
+            },
+            latitude: {
+              type: 'number',
+              minimum: -90,
+              maximum: 90,
+              description: 'Latitude in decimal degrees.',
+            },
+            longitude: {
+              type: 'number',
+              minimum: -180,
+              maximum: 180,
+              description: 'Longitude in decimal degrees.',
+            },
+            radius: {
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 100000,
+              description: 'Geofence radius in meters (default 100).',
+            },
+            proximity: {
+              type: 'string',
+              enum: ['enter', 'leave'],
+              description:
+                "Alert when arriving ('enter', default) or leaving ('leave').",
+            },
+          },
+          required: ['title', 'latitude', 'longitude'],
+          additionalProperties: false,
+        },
+        clearLocationTrigger: {
+          type: 'boolean',
+          description:
+            'Update only. Remove all location-based alarms from the reminder. Cannot be combined with locationTrigger.',
         },
         priority: {
           type: 'integer',
