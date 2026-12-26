@@ -29,6 +29,7 @@ describe('macOS pull request checks', () => {
       'pnpm install --frozen-lockfile --ignore-scripts',
     );
     expect(workflow).toContain('pnpm run build:event');
+    expect(workflow).toContain('lipo bin/event -verify_arch arm64 x86_64');
     expect(workflow).toContain('actions/upload-artifact@');
   });
 
