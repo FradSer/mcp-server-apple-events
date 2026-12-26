@@ -329,6 +329,25 @@ pnpm exec biome check   # lint + format
 
 The CLI entry point walks up to ten directories to find `package.json`, so the server can start from nested paths (e.g. `dist/` or editor task runners) without losing `bin/event`. Keep the manifest reachable within that depth if you customize the folder layout.
 
+### Review a macOS PR build
+
+The **macOS package checks** workflow builds the PR head and the exact
+`FradSer/event` commit pinned by `vendor/event`. It tests a local npm
+installation without opening personal calendars or reminders. The downloadable
+artifact is an ad-hoc signed test build and expires after seven days.
+
+After unpacking the Actions artifact into a new directory, compare both
+commits in `SOURCES.txt` with the reviewed revisions. Verify the checksums
+against the workflow log before using the binary. These checks establish file
+integrity only. Review the PR before running any downloaded code.
+
+```bash
+tar -xzf mcp-server-apple-events.tgz package/bin/event
+shasum -a 256 -c SHA256SUMS
+lipo -verify_arch arm64 x86_64 package/bin/event
+codesign --verify --strict --all-architectures package/bin/event
+```
+
 ### Scripts
 
 - `pnpm build` — TypeScript + vendored `event` CLI (required before running from source)

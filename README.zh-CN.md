@@ -306,6 +306,22 @@ pnpm exec biome check   # lint + 格式化
 
 CLI 入口会向上最多十层目录查找 `package.json`，因此可从嵌套路径（如 `dist/` 或编辑器任务运行器）启动而不丢失 `bin/event`。若自定义目录结构，请确保清单文件仍在该查找深度之内。
 
+### 核验 macOS 拉取请求构建
+
+**macOS package checks** 使用拉取请求的最新提交和 `vendor/event` 锁定的
+`FradSer/event` 提交构建，在临时目录安装 npm 包并测试。流程无需访问个人日历和提醒事项。
+供下载的测试构建使用临时签名，保留七天。
+
+将 Actions 构建产物解压到新目录，核对 `SOURCES.txt` 中的两个提交与审查版本是否一致。
+请同时核对构建日志中的校验和。校验只能验证文件完整性，运行下载的代码前仍需审查拉取请求。
+
+```bash
+tar -xzf mcp-server-apple-events.tgz package/bin/event
+shasum -a 256 -c SHA256SUMS
+lipo -verify_arch arm64 x86_64 package/bin/event
+codesign --verify --strict --all-architectures package/bin/event
+```
+
 ### 脚本
 
 - `pnpm build` —— TypeScript + vendored `event` CLI（从源码启动前必需）

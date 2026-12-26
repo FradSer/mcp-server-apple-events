@@ -1,0 +1,157 @@
+name: macOS package checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-package-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      GIT_TERMINAL_PROMPT: '0'
+      APPLE_SIGNING_IDENTITY: '-'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      # Accept the gitlink, never a PR-controlled submodule URL.
+      - name: Identify the exact source revisions
+        id: sources
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git ls-tree HEAD vendor/event | cut -d' ' -f1)" = 160000
+          echo "event=$(git rev-parse HEAD:vendor/event)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FradSer/event
+          ref: ${{ steps.sources.outputs.event }}
+          path: vendor/event
+          persist-credentials: false
+
+      - name: Select Xcode with Swift 6.3+ for the macOS 26 SDK
+        run: |
+          set -euo pipefail
+          test "$(git -C vendor/event rev-parse HEAD)" = "$(git rev-parse HEAD:vendor/event)"
+          for xcode in /Applications/Xcode.app /Applications/Xcode_[0-9]*.app; do
+            [[ -d "$xcode" ]] || continue
+            export DEVELOPER_DIR="$xcode/Contents/Developer"
+            compiler=$(xcrun swiftc --version) || continue
+            if [[ $compiler =~ Apple\ Swift\ version\ ([0-9]+)\.([0-9]+) ]] &&
+               (( BASH_REMATCH[1] > 6 || (BASH_REMATCH[1] == 6 && BASH_REMATCH[2] >= 3) )); then
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              echo "$compiler"
+              xcrun --sdk macosx --show-sdk-version
+              exit 0
+            fi
+          done
+          echo "::error::No installed Xcode has Apple Swift 6.3 or newer"
+          exit 1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Build the server and replace the checked-in helper from source
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec biome check
+          pnpm exec tsc --noEmit --project tsconfig.json
+          pnpm run build:ts
+          mv bin/event "$RUNNER_TEMP/checked-in-event"
+          pnpm run build:event
+          test -x bin/event && test ! -L bin/event
+
+      - name: Inspect each signed slice and verify the CLI contract
+        run: |
+          set -euo pipefail
+          lipo -verify_arch arm64 x86_64 bin/event
+          codesign --verify --strict --all-architectures bin/event
+          for arch in arm64 x86_64; do
+            slice="$RUNNER_TEMP/event-$arch"
+            lipo -thin "$arch" bin/event -output "$slice"
+            signature=$(codesign -dv --verbose=4 "$slice" 2>&1)
+            grep -Fxq 'Signature=adhoc' <<< "$signature"
+            bash vendor/event/scripts/verify-signature.sh "$slice"
+          done
+          bash scripts/check-event-options.sh
+
+      - name: Run isolated Swift parser, model and process tests
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
+        run: |
+          set -euo pipefail
+          swift test --package-path vendor/event --disable-automatic-resolution \
+            --filter 'Reminder(AlarmCommands|Commands|RecurrenceCommands|ListMover)Tests|EKReminderTimeAlarmsTests|ShortcutsServiceTests|EventEncryptorTests|LocationTriggerTests' \
+            2>&1 | tee "$RUNNER_TEMP/swift-tests.log"
+          grep -Eq 'Executed [1-9][0-9]* tests?' "$RUNNER_TEMP/swift-tests.log"
+          grep -Fq 'LocationTriggerTests' "$RUNNER_TEMP/swift-tests.log"
+
+      - name: Run Jest without EventKit E2E, Calendar.app or private corpora
+        run: |
+          pnpm exec jest --runInBand --testPathIgnorePatterns='(/src/e2e\.test\.ts$|\.(integration|corpus)\.test\.ts$)'
+
+      - name: Install the local npm tarball and record its exact inputs
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_HEAD: ${{ steps.sources.outputs.event }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git -C vendor/event rev-parse HEAD)" = "$EVENT_HEAD"
+          git diff --exit-code HEAD -- scripts src package.json pnpm-lock.yaml
+          git -C vendor/event diff --exit-code HEAD -- Sources Package.swift Package.resolved
+          out="$RUNNER_TEMP/verified"
+          prefix="$RUNNER_TEMP/installed"
+          mkdir "$out" "$prefix"
+          npm pack --ignore-scripts --pack-destination "$out"
+          mv "$out"/mcp-server-apple-events-*.tgz "$out/mcp-server-apple-events.tgz"
+          npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund --no-save \
+            "$out/mcp-server-apple-events.tgz"
+          pkg="$prefix/node_modules/mcp-server-apple-events"
+          cmp bin/event "$pkg/bin/event"
+          "$prefix/node_modules/.bin/mcp-server-apple-events" --help
+          NODE_ENV=production node scripts/check-installed-package.mjs "$pkg"
+          {
+            echo "FradSer/mcp-server-apple-events $PR_HEAD"
+            echo "FradSer/event $EVENT_HEAD"
+            echo "npm $(node -p "require('./package.json').version")"
+            echo "event $(bin/event --version)"
+            xcrun swiftc --version
+            lipo -archs bin/event
+          } | tee "$out/SOURCES.txt"
+          cd "$out"
+          tar -xzf mcp-server-apple-events.tgz package/bin/event
+          cmp package/bin/event "$pkg/bin/event"
+          shasum -a 256 mcp-server-apple-events.tgz package/bin/event SOURCES.txt | tee SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+
+      # Keep the npm tarball intact so bin/event retains its executable bit.
+      - name: Upload verification files for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            ${{ runner.temp }}/verified/mcp-server-apple-events.tgz
+            ${{ runner.temp }}/verified/SOURCES.txt
+            ${{ runner.temp }}/verified/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
