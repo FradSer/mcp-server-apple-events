@@ -8,6 +8,8 @@ A Model Context Protocol (MCP) server providing native integration with Apple Re
 
 The EventKit backend is the standalone [`event`](https://github.com/FradSer/event) Swift CLI, vendored as a git submodule and built into `bin/event` during `pnpm install` — no separate `brew install` required. See [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md) for the v1.5.0 backend swap and the list of write fields not yet exposed by `event`.
 
+For access to the most recent synchronized snapshot on Linux or another Mac, see [experimental network mode](docs/network-mode.md). The server uses the local CLI by default.
+
 ## Table of Contents
 
 - [Features](#features)
