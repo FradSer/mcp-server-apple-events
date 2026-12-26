@@ -1,0 +1,73 @@
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+describe('macOS pull request checks', () => {
+  it('checks every PR with read permissions and no persisted credentials', () => {
+    const workflow = readFileSync('.github/workflows/macos-pr.yml', 'utf8');
+    expect(workflow).toMatch(/^on: pull_request$/m);
+    expect(workflow).toMatch(/^permissions:\n {2}contents: read$/m);
+    expect(workflow).not.toMatch(
+      /: write\b|secrets\.|npm publish|git push|pull_request_target/,
+    );
+    expect(workflow.match(/persist-credentials: false/g)).toHaveLength(2);
+    for (const match of workflow.matchAll(/uses: (\S+)/g)) {
+      expect(match[1]).toMatch(/@[a-f0-9]{40}$/);
+    }
+    expect(workflow).toContain('github.event.pull_request.head.sha');
+    expect(workflow).toContain('repository: FradSer/event');
+    expect(workflow).toContain('git rev-parse HEAD:vendor/event');
+    expect(workflow).toContain("APPLE_SIGNING_IDENTITY: '-'");
+    expect(workflow).toContain(
+      'pnpm install --frozen-lockfile --ignore-scripts',
+    );
+    expect(workflow).toContain('pnpm run build:event');
+    expect(workflow).toContain('actions/upload-artifact@');
+  });
+
+  it('only probes help and rejects similarly named options', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'event-help-'));
+    const bin = join(cwd, 'bin');
+    const verify = resolve('scripts/check-event-options.sh');
+    try {
+      mkdirSync(bin);
+      const flags = readFileSync(verify, 'utf8').match(/--[a-z][a-z-]*/g);
+      expect(flags).toEqual(
+        expect.arrayContaining([
+          '--alarm',
+          '--add-alarm',
+          '--clear-alarms',
+          '--list',
+          '--no-shortcuts',
+          '--recurrence-days-of-month',
+          '--clear-url',
+        ]),
+      );
+      const run = (options: string[]) => {
+        writeFileSync(
+          join(bin, 'event'),
+          `#!/bin/sh
+test "$#" -eq 3 && test "$3" = --help || exit 9
+printf '%s\\n' '${options.join(' ')}'
+`,
+          { mode: 0o755 },
+        );
+        execFileSync('/bin/bash', [verify], { cwd, stdio: 'pipe' });
+      };
+      const supported = flags ?? [];
+      run(supported);
+      expect(() =>
+        run(supported.map((flag) => (flag === '--alarm' ? '--alarms' : flag))),
+      ).toThrow();
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+});
