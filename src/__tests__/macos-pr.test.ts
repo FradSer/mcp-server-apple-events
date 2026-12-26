@@ -28,8 +28,13 @@ describe('macOS pull request checks', () => {
     expect(workflow).toContain(
       'pnpm install --frozen-lockfile --ignore-scripts',
     );
-    expect(workflow).toContain('pnpm run build:event');
-    expect(workflow).toContain('lipo bin/event -verify_arch arm64 x86_64');
+    const builds = workflow.split('pnpm run build:event');
+    expect(builds).toHaveLength(2);
+    for (const part of builds)
+      expect(part).toContain('bash scripts/check-universal-event.sh');
+    expect(readFileSync('scripts/check-universal-event.sh', 'utf8')).toContain(
+      'lipo bin/event -verify_arch arm64 x86_64',
+    );
     expect(workflow).toContain('actions/upload-artifact@');
   });
 

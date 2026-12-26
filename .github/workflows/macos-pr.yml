@@ -66,6 +66,11 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
+      - name: Check the committed helper and record its digest
+        run: |
+          bash scripts/check-universal-event.sh
+          shasum -a 256 bin/event
+
       - name: Build the server and replace the checked-in helper from source
         run: |
           set -euo pipefail
@@ -76,21 +81,8 @@ jobs:
           pnpm run build:ts
           mv bin/event "$RUNNER_TEMP/checked-in-event"
           pnpm run build:event
-          test -x bin/event && test ! -L bin/event
-
-      - name: Inspect each signed slice and verify the CLI contract
-        run: |
-          set -euo pipefail
-          lipo bin/event -verify_arch arm64 x86_64
-          codesign --verify --strict --all-architectures bin/event
-          for arch in arm64 x86_64; do
-            slice="$RUNNER_TEMP/event-$arch"
-            lipo bin/event -thin "$arch" -output "$slice"
-            signature=$(codesign -dv --verbose=4 "$slice" 2>&1)
-            grep -Fxq 'Signature=adhoc' <<< "$signature"
-            bash vendor/event/scripts/verify-signature.sh "$slice"
-          done
-          bash scripts/check-event-options.sh
+          bash scripts/check-universal-event.sh
+          test "$(bin/event --version)" = "$("$RUNNER_TEMP/checked-in-event" --version)"
 
       - name: Run isolated Swift parser, model and process tests
         env:
