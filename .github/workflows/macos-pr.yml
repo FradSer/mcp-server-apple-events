@@ -70,6 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --ignore-scripts
+          pnpm audit
           pnpm exec biome check
           pnpm exec tsc --noEmit --project tsconfig.json
           pnpm run build:ts
@@ -80,11 +81,11 @@ jobs:
       - name: Inspect each signed slice and verify the CLI contract
         run: |
           set -euo pipefail
-          lipo -verify_arch arm64 x86_64 bin/event
+          lipo bin/event -verify_arch arm64 x86_64
           codesign --verify --strict --all-architectures bin/event
           for arch in arm64 x86_64; do
             slice="$RUNNER_TEMP/event-$arch"
-            lipo -thin "$arch" bin/event -output "$slice"
+            lipo bin/event -thin "$arch" -output "$slice"
             signature=$(codesign -dv --verbose=4 "$slice" 2>&1)
             grep -Fxq 'Signature=adhoc' <<< "$signature"
             bash vendor/event/scripts/verify-signature.sh "$slice"
