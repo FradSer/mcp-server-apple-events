@@ -18,7 +18,7 @@ interface DateTimeParts {
 }
 
 const DATE_TIME_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:?\d{2})?$/i;
+  /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:?\d{2})?$/i;
 
 const FORMATTERS = new Map<string, Intl.DateTimeFormat>();
 
@@ -118,7 +118,7 @@ const parseDateTime = (value: string): DateTimeParts | undefined => {
     day: Number(match[3]),
     hour: Number(match[4]),
     minute: Number(match[5]),
-    second: Number(match[6]),
+    second: Number(match[6] ?? 0),
     millisecond: Number(fraction.padEnd(3, '0')),
   };
 

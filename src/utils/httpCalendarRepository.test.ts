@@ -143,6 +143,49 @@ describe('network calendar', () => {
     const moved = await repo.updateEvent({ id: '123', timeZone: 'UTC' });
     expect(moved.startDate).toBe('2026-02-02 00:00:00');
   });
+  it.each([
+    'UTC',
+    'Asia/Tokyo',
+  ])('preserves legacy wall times on a rename with stored zone %s', async (timeZone) => {
+    const legacy = { ...sample, timeZone, dateFormatVersion: undefined };
+    const { repo, client } = setup([legacy]);
+    await repo.updateEvent({ id: sample.id, title: 'Renamed' });
+    expect(client.push).toHaveBeenCalledWith('calendar_events', [
+      expect.objectContaining({
+        title: 'Renamed',
+        timeZone,
+        dateFormatVersion: undefined,
+        startDate: sample.startDate,
+        endDate: sample.endDate,
+      }),
+    ]);
+    await expect(
+      repo.updateEvent({ id: sample.id, startDate: '2026-02-02T09:30' }),
+    ).rejects.toThrow(NotSupportedInThisModeError);
+    expect(client.push).toHaveBeenCalledTimes(1);
+  });
+  it('accepts minute precision on creation and edits, including offsets', async () => {
+    const { repo } = setup();
+    const created = await repo.createEvent({
+      title: 'Meeting',
+      startDate: '2026-02-02T09:00',
+      endDate: '2026-02-02 10:00',
+      timeZone: sample.timeZone,
+    });
+    expect(created).toMatchObject({
+      startDate: sample.startDate,
+      endDate: sample.endDate,
+    });
+    const updated = await repo.updateEvent({
+      id: sample.id,
+      startDate: '2026-02-02T00:15Z',
+      endDate: '2026-02-02T10:30+09:00',
+    });
+    expect(updated).toMatchObject({
+      startDate: '2026-02-02 09:15:00',
+      endDate: '2026-02-02 10:30:00',
+    });
+  });
   it('rejects invalid ranges, duplicate IDs and unsupported series operations before mutation', async () => {
     const { repo, client } = setup([sample, sample]);
     await expect(repo.findEventById('123')).rejects.toThrow();

@@ -288,8 +288,10 @@ export class HttpCalendarRepository implements ICalendarRepository {
       data.endDate ?? existing.endDate,
     );
     const timeZone = data.timeZone ?? (isAllDay ? null : existing.timeZone);
-    const zone = timeZone ?? localZone();
     const oldZone = syncZone(existing);
+    // Legacy records can carry a zone that did not define their wall times.
+    // Only an explicit zone change should convert untouched endpoints.
+    const zone = data.timeZone ?? oldZone;
     const updateTime = (value: string | undefined, prior: string) => {
       if (isAllDay) return value ?? prior;
       if (value) return inZone(value, zone, zone);
