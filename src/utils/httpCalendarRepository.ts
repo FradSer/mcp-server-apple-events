@@ -52,16 +52,63 @@ function inZone(value: string, from: string, to: string): string {
   return local;
 }
 
+// Swift interprets unversioned wall times in the sync host's time zone.
+function syncZone(event: EventJSON) {
+  return event.dateFormatVersion === 1 && event.timeZone
+    ? event.timeZone
+    : localZone();
+}
+function mapSyncedEvent(event: EventJSON) {
+  return mapEvent(
+    event.isAllDay ? event : { ...event, timeZone: syncZone(event) },
+  );
+}
+
+function allDayRange(start: string, end: string) {
+  if (day.test(start) !== day.test(end))
+    throw new CliUserError(
+      'Start and end must both be timed or both date-only.',
+    );
+  return day.test(start);
+}
+
 function validateDates(event: EventJSON) {
-  const zone = event.timeZone ?? localZone();
+  const zone = syncZone(event);
+  const start = instant(event.startDate, zone);
+  const end = instant(event.endDate, zone);
   if (
     event.isAllDay !== day.test(event.startDate) ||
     event.isAllDay !== day.test(event.endDate) ||
     (event.isAllDay && event.timeZone != null) ||
-    instant(event.startDate, zone) >= instant(event.endDate, zone)
+    start > end ||
+    (!event.isAllDay && start === end)
   ) {
     throw new CliUserError(
       'Use matching date formats, a later end, and a time zone only for timed events.',
+    );
+  }
+}
+
+function overlaps(
+  row: EventJSON,
+  start: number,
+  end: number,
+  window: { startDate: string; endDate: string },
+) {
+  const zone = syncZone(row);
+  try {
+    // The Swift exporter stores the final occupied date for all-day events.
+    const finish = instant(row.endDate, zone);
+    return (
+      (row.isAllDay ? finish >= start : finish > start) &&
+      instant(row.startDate, zone) < end
+    );
+  } catch (error) {
+    if (!(error instanceof CliUserError)) throw error;
+    // Read ambiguous local times using the stored date, without inventing an instant.
+    return (
+      row.endDate.slice(0, 10) >= window.startDate &&
+      row.startDate.slice(0, 10) < window.endDate
     );
   }
 }
@@ -70,8 +117,25 @@ function alarms(
   existing: AlarmJSON[] | null | undefined,
   data: Pick<UpdateEventData, 'alarms' | 'addAlarms' | 'clearAlarms'>,
 ) {
-  if (data.clearAlarms) return null;
+  // A missing list preserves local alarms in EventKit. An empty list removes them.
+  if (data.clearAlarms) return [];
   if (!data.alarms && !data.addAlarms) return existing;
+  if (
+    data.addAlarms &&
+    existing?.some(
+      (a) =>
+        a.absoluteDate != null ||
+        a.locationTrigger != null ||
+        (a.alarmType != null && a.alarmType !== 'display') ||
+        a.relativeOffset == null ||
+        a.relativeOffset > 0 ||
+        !Number.isSafeInteger(a.relativeOffset / 60),
+    )
+  ) {
+    throw new NotSupportedInThisModeError(
+      'Appending to alarms that cannot sync as display minutes',
+    );
+  }
   const result: AlarmJSON[] = data.alarms ? [] : [...(existing ?? [])];
   for (const minutes of data.alarms ?? data.addAlarms ?? []) {
     const relativeOffset = minutes === 0 ? 0 : -minutes * 60;
@@ -98,7 +162,7 @@ export class HttpCalendarRepository implements ICalendarRepository {
   }
 
   async findEventById(id: string): Promise<CalendarEvent> {
-    return mapEvent(await this.load(id));
+    return mapSyncedEvent(await this.load(id));
   }
 
   async findEvents(filters: Filters = {}): Promise<CalendarEvent[]> {
@@ -110,15 +174,7 @@ export class HttpCalendarRepository implements ICalendarRepository {
     for (const row of await this.client.pullAll<EventJSON>(entity)) {
       if (filters.calendarName && filters.calendarName !== row.calendar)
         continue;
-      const zone =
-        row.dateFormatVersion === 1 && row.timeZone
-          ? row.timeZone
-          : localZone();
-      if (
-        instant(row.endDate, zone) <= start ||
-        instant(row.startDate, zone) >= end
-      )
-        continue;
+      if (!overlaps(row, start, end, window)) continue;
       let visible: EventJSON;
       try {
         visible = this.encryption.decryptEvent(row);
@@ -132,6 +188,7 @@ export class HttpCalendarRepository implements ICalendarRepository {
           endDate,
           isAllDay,
           timeZone,
+          dateFormatVersion,
           availability,
         } = row;
         visible = {
@@ -142,13 +199,14 @@ export class HttpCalendarRepository implements ICalendarRepository {
           endDate,
           isAllDay,
           timeZone,
+          dateFormatVersion,
           availability,
           notes: '[Encrypted data unavailable]',
           location: null,
           url: null,
         };
       }
-      const event = mapEvent(visible);
+      const event = mapSyncedEvent(visible);
       if (filters.availability && event.availability !== filters.availability)
         continue;
       if (
@@ -190,7 +248,7 @@ export class HttpCalendarRepository implements ICalendarRepository {
 
   async createEvent(data: CreateEventData) {
     const now = new Date().toISOString();
-    const isAllDay = day.test(data.startDate);
+    const isAllDay = allDayRange(data.startDate, data.endDate);
     const timeZone = data.timeZone ?? (isAllDay ? null : localZone());
     return this.save({
       id: randomUUID().toUpperCase(),
@@ -225,22 +283,20 @@ export class HttpCalendarRepository implements ICalendarRepository {
 
   async updateEvent(data: UpdateEventData) {
     const existing = await this.load(data.id);
-    const isAllDay = data.startDate
-      ? day.test(data.startDate)
-      : existing.isAllDay;
+    const isAllDay = allDayRange(
+      data.startDate ?? existing.startDate,
+      data.endDate ?? existing.endDate,
+    );
     const timeZone = data.timeZone ?? (isAllDay ? null : existing.timeZone);
     const zone = timeZone ?? localZone();
-    const oldZone =
-      existing.dateFormatVersion === 1
-        ? (existing.timeZone ?? localZone())
-        : localZone();
+    const oldZone = syncZone(existing);
     const updateTime = (value: string | undefined, prior: string) => {
       if (isAllDay) return value ?? prior;
       if (value) return inZone(value, zone, zone);
       return oldZone === zone ? prior : inZone(prior, oldZone, zone);
     };
     if (
-      !existing.dateFormatVersion &&
+      existing.dateFormatVersion !== 1 &&
       (data.startDate || data.endDate || data.timeZone)
     )
       throw new NotSupportedInThisModeError('Changing times on legacy events');

@@ -173,3 +173,90 @@ describe('network calendar', () => {
     expect(client.delete).toHaveBeenCalledTimes(1);
   });
 });
+
+it('rejects mixing date-only and timed bounds before converting to wall time', async () => {
+  const { repo, client } = setup();
+  await expect(
+    repo.createEvent({
+      title: 'Mixed',
+      startDate: '2027-01-01 18:00:00',
+      endDate: '2027-01-02',
+      timeZone: 'Asia/Tokyo',
+    }),
+  ).rejects.toThrow();
+  await expect(
+    repo.updateEvent({ id: '123', endDate: '2026-02-03' }),
+  ).rejects.toThrow();
+  expect(client.push).not.toHaveBeenCalled();
+});
+it('uses the host zone for legacy unversioned event times on every read path', async () => {
+  const legacy = { ...sample, dateFormatVersion: null };
+  const { repo } = setup([legacy]);
+  const expected = new Date(2026, 1, 2, 9).toISOString();
+  expect((await repo.findEventById('123')).startDateISO).toBe(expected);
+  const unreadable = setup([{ ...legacy, notes: 'broken' }]);
+  const [listed] = await unreadable.repo.findEvents({
+    startDate: '2026-02-01',
+    endDate: '2026-02-04',
+  });
+  expect(listed?.startDateISO).toBe(expected);
+});
+
+it('includes a single-day event and the last occupied day of a multi-day event', async () => {
+  const single = {
+    ...sample,
+    isAllDay: true,
+    startDate: '2026-02-04',
+    endDate: '2026-02-04',
+    timeZone: null,
+  };
+  const { repo } = setup([
+    single,
+    { ...single, id: '124', startDate: '2026-02-01' },
+  ]);
+  expect(
+    await repo.findEvents({ startDate: '2026-02-04', endDate: '2026-02-04' }),
+  ).toHaveLength(2);
+  expect(
+    (await repo.updateEvent({ id: '123', title: 'New name' })).endDate,
+  ).toBe('2026-02-04');
+});
+it('writes a present, empty alarm list to clear alarms on the next sync', async () => {
+  const { repo, codec } = setup();
+  await repo.updateEvent({ id: '123', clearAlarms: true });
+  expect(codec.encryptEvent).toHaveBeenCalledWith(
+    expect.objectContaining({ alarms: [] }),
+  );
+});
+
+it('filters a repeated wall hour by stored date without dropping the whole calendar', async () => {
+  const repeated = {
+    ...sample,
+    startDate: '2026-11-01 01:00:00',
+    endDate: '2026-11-01 01:30:00',
+    timeZone: 'America/New_York',
+  };
+  const { repo } = setup([repeated, sample]);
+  expect(
+    await repo.findEvents({ startDate: '2026-02-01', endDate: '2026-02-03' }),
+  ).toHaveLength(1);
+  const [item] = await repo.findEvents({
+    startDate: '2026-11-01',
+    endDate: '2026-11-01',
+  });
+  expect(item?.title).toBe('Meeting');
+  expect(item?.startDateISO).toBeUndefined();
+});
+it('rejects appending display alarms to a set the Swift sync cannot represent', async () => {
+  const { repo, codec, client } = setup();
+  codec.decryptEvent.mockImplementationOnce((e) => ({
+    ...e,
+    notes: 'secret',
+    location: 'Office',
+    alarms: [{ relativeOffset: 30 }],
+  }));
+  await expect(
+    repo.updateEvent({ id: '123', addAlarms: [30] }),
+  ).rejects.toThrow(NotSupportedInThisModeError);
+  expect(client.push).not.toHaveBeenCalled();
+});

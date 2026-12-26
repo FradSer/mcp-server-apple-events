@@ -41,6 +41,22 @@ describe('Server Module', () => {
     mockStdioServerTransport.mockImplementation(() => mockTransportInstance);
   });
 
+  it('describes synchronized snapshots and remote writes in network mode', () => {
+    const before = process.env;
+    try {
+      process.env = { ...before, EVENT_BACKEND_MODE: 'network' };
+      createServer({ name: 'test', version: '1' });
+      const instructions = mockServer.mock.calls[0]?.[1]?.instructions;
+      expect(instructions).toContain('last synchronized snapshot');
+      expect(instructions).toContain('Worker');
+      expect(instructions).not.toMatch(
+        /via EventKit|system permission dialog|native macOS/,
+      );
+    } finally {
+      process.env = before;
+    }
+  });
+
   describe('createServer', () => {
     it.each([
       [{ name: 'mcp-server', version: '2.1.0' }],
