@@ -71,16 +71,28 @@ jobs:
           bash scripts/check-universal-event.sh --release
           shasum -a 256 bin/event
 
-      - name: Build the server and replace the checked-in helper from source
+      - name: Install and audit locked dependencies
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm audit
+
+      - name: Check and build the TypeScript server
+        run: |
+          set -euo pipefail
           pnpm exec biome check
           pnpm exec tsc --noEmit --project tsconfig.json
           pnpm run build:ts
+
+      - name: Rebuild the universal Swift helper from source
+        run: |
+          set -euo pipefail
           mv bin/event "$RUNNER_TEMP/checked-in-event"
           pnpm run build:event
+
+      - name: Verify both rebuilt slices and the CLI version
+        run: |
+          set -euo pipefail
           bash scripts/check-universal-event.sh
           test "$(bin/event --version)" = "$("$RUNNER_TEMP/checked-in-event" --version)"
 

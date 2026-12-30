@@ -281,6 +281,9 @@ async function main() {
         'swift',
         [
           ...args,
+          ...(process.env.GITHUB_ACTIONS === 'true'
+            ? ['--jobs', '2', '-Xswiftc', '-num-threads', '-Xswiftc', '2']
+            : []),
           '-Xlinker',
           '-sectcreate',
           '-Xlinker',
