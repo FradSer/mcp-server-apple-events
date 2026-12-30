@@ -51,7 +51,7 @@ export const TOOLS: Tool[] = [
         url: {
           type: 'string',
           description:
-            'A URL to associate with the reminder. This sets the EventKit URL field, which Reminders.app does not show in the note; it is visible to EventKit clients and to the Shortcut the CLI can invoke.',
+            'A URL to associate with the reminder. It is stored separately from the note.',
           format: 'uri',
         },
         completed: {
@@ -214,12 +214,12 @@ export const TOOLS: Tool[] = [
         startDate: {
           type: 'string',
           description:
-            "Start date. When action='update': sets the reminder's start date (the CLI cannot set it at create time) — 'YYYY-MM-DD' (no time) keeps it all-day, 'YYYY-MM-DD HH:mm:ss' or ISO 8601 set a time. When action='read': start of the due-date window, passed to the CLI as `--start` (start day inclusive). For read, only the date part is used — any time/zone component is truncated to the date prefix, so a window is resolved at day granularity. If only one of startDate/endDate is supplied for read, the other is filled in as a 14-day window.",
+            'On update, sets the start date. Use YYYY-MM-DD for an all-day start or include a time. On read, the first day of the due-date window, inclusive. Only the date prefix is used. If only one bound is supplied, the window spans 14 days.',
         },
         endDate: {
           type: 'string',
           description:
-            "End of the due-date window (READ-only, action='read'). Passed to the CLI as `--end`; the end day is exclusive. Only the date part is used — any time/zone component is truncated to the date prefix (day granularity). If only one of startDate/endDate is supplied, the other is filled in as a 14-day window.",
+            'End of the due-date window for reads, exclusive. Only the date prefix is used. If only one bound is supplied, the window spans 14 days.',
         },
         filterPriority: {
           type: 'string',
@@ -313,7 +313,7 @@ export const TOOLS: Tool[] = [
         id: {
           type: 'string',
           description:
-            'The unique identifier of the event (REQUIRED for update, delete; optional for read to get single event). A read by id resolves the event directly through EventKit and needs no date range.',
+            'The unique identifier of the event (REQUIRED for update, delete; optional for read to get single event). A read by id needs no date range.',
         },
         // Creation/Update properties
         title: {
@@ -324,12 +324,12 @@ export const TOOLS: Tool[] = [
         startDate: {
           type: 'string',
           description:
-            "Start date and time. RECOMMENDED format: 'YYYY-MM-DD HH:mm:ss' (local time, e.g., '2025-11-04 09:00:00'). Use 'YYYY-MM-DD' (no time) for all-day events. Also supports 'YYYY-MM-DDTHH:mm:ss' or ISO 8601 with timezone. For action='read', the CLI uses date-only bounds, so any time or timezone is truncated to the date prefix. If omitted and endDate is omitted, defaults to today; if only endDate is provided, startDate defaults to a 14-day window ending at that bound.",
+            "Start date and time. RECOMMENDED format: 'YYYY-MM-DD HH:mm:ss' (local time, e.g., '2025-11-04 09:00:00'). Use 'YYYY-MM-DD' (no time) for all-day events. Also supports 'YYYY-MM-DDTHH:mm:ss' or ISO 8601 with timezone. For reads, any time or timezone is truncated to the date prefix. If omitted and endDate is omitted, defaults to today; if only endDate is provided, startDate defaults to a 14-day window ending at that bound.",
         },
         endDate: {
           type: 'string',
           description:
-            "End date and time. RECOMMENDED format: 'YYYY-MM-DD HH:mm:ss' (local time). Use 'YYYY-MM-DD' (no time) for all-day events. Also supports 'YYYY-MM-DDTHH:mm:ss' or ISO 8601 with timezone. For action='read', the CLI uses date-only bounds: a date-only or non-midnight end includes its named day, while a midnight end is an exclusive boundary. If omitted and startDate is omitted, defaults to today + 14 days; if only startDate is provided, endDate defaults to startDate + 14 days.",
+            "End date and time. RECOMMENDED format: 'YYYY-MM-DD HH:mm:ss' (local time). Use 'YYYY-MM-DD' (no time) for all-day events. Also supports 'YYYY-MM-DDTHH:mm:ss' or ISO 8601 with timezone. For reads, a date-only or non-midnight end includes its named day, while a midnight end is an exclusive boundary. If omitted and startDate is omitted, defaults to today + 14 days; if only startDate is provided, endDate defaults to startDate + 14 days.",
         },
         note: {
           type: 'string',
@@ -414,7 +414,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'calendar_calendars',
     description:
-      'Reads calendar collections. Use to inspect available calendars before creating or updating events. Without a date range, returns every calendar EventKit reports, each with its source (so two same-named calendars stay apart) and whether it allows content modifications. Optional date range filters return only calendars with events in that range.',
+      'Reads calendar collections. Use to inspect available calendars before creating or updating events. Without a date range, returns every calendar EventKit reports, each with its source (so two same-named calendars stay apart) and whether it allows content modifications. Date range filters count each recurring instance separately and omit calendars without events in that range.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -426,12 +426,12 @@ export const TOOLS: Tool[] = [
         startDate: {
           type: 'string',
           description:
-            "Optional range start for scoped calendar discovery. Format: 'YYYY-MM-DD', 'YYYY-MM-DD HH:mm:ss', or ISO 8601. The CLI uses date-only bounds, so any time or timezone is truncated to the date prefix. If only one of startDate/endDate is supplied, the other is filled in to make a 14-day window.",
+            "Optional range start for scoped calendar discovery. Format: 'YYYY-MM-DD', 'YYYY-MM-DD HH:mm:ss', or ISO 8601. Only the date prefix is used. If only one of startDate/endDate is supplied, the other is filled in to make a 14-day window.",
         },
         endDate: {
           type: 'string',
           description:
-            'Optional range end for scoped calendar discovery. A date-only or non-midnight value includes its named day; a midnight value is an exclusive boundary. When used with startDate, only calendars with at least one event in the range are returned, each annotated with the in-range event count (recurring events count as one per instance). endDate must be on or after startDate.',
+            'Optional range end for scoped calendar discovery. A date-only or non-midnight value includes its named day; a midnight value is an exclusive boundary. When used with startDate, only calendars with at least one event in the range are returned, each annotated with the in-range event count. endDate must be on or after startDate.',
         },
       },
       required: ['action'],
@@ -490,7 +490,7 @@ export function toolsForBackend(network: boolean): Tool[] {
       return {
         ...tool,
         description:
-          'Lists calendar names inferred from synced events. A date range adds event counts. Empty calendars, accounts and permissions are unavailable.',
+          'Lists calendar names inferred from synced events. A date range counts synced records without expanding recurring series. Empty calendars, accounts and permissions are unavailable.',
       };
     }
     if (tool.name === 'reminders_lists') {

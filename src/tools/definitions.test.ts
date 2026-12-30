@@ -120,7 +120,9 @@ describe('Tools Definitions', () => {
       expect(remote.map((tool) => tool.name)).toEqual(
         TOOLS.map((tool) => tool.name),
       );
-      expect(tasks?.description).not.toContain('pass alarms');
+      expect(JSON.stringify(remote)).not.toMatch(
+        /pass alarms|through EventKit|the CLI|per instance/i,
+      );
       expect(tasks?.inputSchema.properties?.targetList).toMatchObject({
         description: expect.stringMatching(/create only/i),
       });
