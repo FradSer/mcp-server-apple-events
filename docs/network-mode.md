@@ -20,13 +20,15 @@ The server validates the configuration on first repository use. Restart it to sw
 
 The client targets [AppleSyncKit 0.5.0](https://github.com/FradSer/apple-sync-kit/tree/718d8434021bf9f9882b7a8506019755fa98044f/worker) with the `reminders`, `reminder_lists` and `calendar_events` entities enabled. Check the deployed schema and sequence cursor migrations before use. A pull follows the server cursor through all pages and includes this client's writes. Each request has a two-minute timeout. Pushes carry at most 500 records. Rejected edits report a conflict. Refresh before retrying any ambiguous or failed write. A batch can be partially accepted.
 
+AppleSyncKit 0.5.0 omits the event tables from its Worker package. For a fresh test database, bind D1 as `DB`, set `ENTITIES=reminders,reminder_lists,calendar_events` and apply the [event migrations](https://github.com/FradSer/apple-sync-kit/tree/8b1fa5710693e8e03d858665c89b8d4b01c51e91/worker/migrations/events) in order. Migration 0001 creates the tables and 0002 adds the `seq` column and `(seq, id)` indexes. Check the migration history before using an existing database. Running 0002 twice will fail.
+
 For reminders and events, the server seals the private fields into the version 1 carrier in `notes` before sending the record. Those fields include notes, note-based tags and subtasks, URL, location, alarms and recurrence rules. The location trigger summary and event attendee URLs are protected too. **Titles, list and calendar names, dates, IDs, completion state and other sync metadata remain visible to the Worker.** List records are plaintext. Use the [location privacy fix](https://github.com/FradSer/event/pull/31) on every syncing device. Upgrading a client does not remove earlier data from backups.
 
 Batch reads show `[Encrypted data unavailable]` in place of unreadable protected content. Direct lookups and edits require a readable target. Rows whose envelope and embedded IDs differ are rejected to avoid writing to a different device's record. Network mode cannot resolve device-local ID mappings.
 
 | Tool area | Supported in network mode | Limits |
 | --- | --- | --- |
-| Reminders | Read, filter, create, edit, complete, reopen and delete. Tags and subtasks use the existing note format. | Explicit destination lists must exist and be writable. Moving, editing recurrence or changing geofences is unavailable. |
+| Reminders | Read, filter, create, edit, complete, reopen and delete. Tags and subtasks use the existing note format. | `targetList` is for creation only and must name an existing writable list. Use the local CLI to change time or location alarms, edit repeat rules or move reminders. A due date alone does not schedule a notification. |
 | Lists | List, create, rename and delete | Rename and delete require an empty, unambiguous, mutable list. |
 | Calendar | Read, filter, create, edit, change relative alarms and delete single nonrecurring records | No invitations, occurrence exceptions, future-series deletes, structured location writes or legacy event time changes. |
 | Calendar catalog | Derive names and counts from synchronized events | No empty calendars, source accounts or EventKit permissions. |

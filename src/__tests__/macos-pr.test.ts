@@ -32,9 +32,10 @@ describe('macOS pull request checks', () => {
     expect(builds).toHaveLength(2);
     for (const part of builds)
       expect(part).toContain('bash scripts/check-universal-event.sh');
-    expect(readFileSync('scripts/check-universal-event.sh', 'utf8')).toContain(
-      'lipo bin/event -verify_arch arm64 x86_64',
-    );
+    const check = readFileSync('scripts/check-universal-event.sh', 'utf8');
+    expect(check).toContain('for arch in arm64 x86_64');
+    expect(check).toContain('lipo bin/event -thin "$arch"');
+    expect(check).not.toContain('-verify_arch arm64 x86_64');
     expect(workflow).toContain('actions/upload-artifact@');
   });
 

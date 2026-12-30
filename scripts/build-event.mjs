@@ -246,98 +246,59 @@ async function main() {
     `Compiling vendor/event in release mode (swift ${swift.raw}, sdk ${sdk?.raw ?? 'unknown'})...`,
   );
 
-  // Build a universal (fat) binary containing both arm64 and x86_64 slices.
-  // Modern SwiftPM (as of this Swift toolchain) has no public `--arch` flag
-  // that emits a universal Mach-O from a single `swift build` invocation, so
-  // each slice is built separately — pinned to `event`'s own deployment
-  // target (`platforms: [.macOS(.v14)]` in vendor/event/Package.swift) via
-  // `--triple`, with a dedicated `--scratch-path` so the two builds don't
-  // clobber each other's `.build` cache — then merged with `lipo`. This
-  // mirrors what the old EventKitCLI build (`swiftc -target ...` per slice +
-  // `lipo -create`) did for the same reason.
   const gitEnv = { ...process.env, ...SSH_TO_HTTPS_GIT_ENV };
-  const slices = [
-    {
-      triple: 'arm64-apple-macosx14.0',
-      scratchPath: path.join(eventPackagePath, '.build-arm64'),
-      label: 'arm64',
-    },
-    {
-      triple: 'x86_64-apple-macosx14.0',
-      scratchPath: path.join(eventPackagePath, '.build-x86_64'),
-      label: 'x86_64',
-    },
-  ];
-
-  let builtBinaries;
+  const builtBinaries = [];
   try {
-    // Ask SwiftPM for the actual release output directory per slice instead
-    // of assuming a `.build/<triple>/release` layout, since that convention
-    // is not a stable public contract.
-    builtBinaries = await Promise.all(
-      slices.map(async (s) => {
-        const { stdout: binPathOut } = await run(
-          'swift',
-          [
-            'build',
-            '--show-bin-path',
-            '-c',
-            'release',
-            '--package-path',
-            eventPackagePath,
-            '--scratch-path',
-            s.scratchPath,
-            '--triple',
-            s.triple,
-          ],
-          { env: gitEnv },
-        );
-        return path.join(binPathOut.trim(), 'event');
-      }),
-    );
-
-    // SwiftPM's incremental build does not track the -sectcreate Info.plist
-    // as a link input, so editing scripts/event-Info.plist alone would leave
-    // a stale plist embedded in the cached executable. Deleting the slice
-    // outputs forces a relink (object files stay cached — this costs seconds,
-    // not a rebuild).
-    await Promise.all(
-      slices.map((_, i) => fs.rm(builtBinaries[i], { force: true })),
-    );
-
-    // Slices are independent — build in parallel to roughly halve build time.
-    const results = await Promise.all(
-      slices.map((s) =>
-        run(
-          'swift',
-          [
-            'build',
-            '-c',
-            'release',
-            '--package-path',
-            eventPackagePath,
-            '--scratch-path',
-            s.scratchPath,
-            '--triple',
-            s.triple,
-            // Embed the binary identity and EventKit usage descriptions.
-            '-Xlinker',
-            '-sectcreate',
-            '-Xlinker',
-            '__TEXT',
-            '-Xlinker',
-            '__info_plist',
-            '-Xlinker',
-            infoPlistFile,
-          ],
-          { env: gitEnv },
-        ),
-      ),
-    );
-    results.forEach(({ stdout, stderr }, i) => {
-      if (stderr) console.warn(`${slices[i].label} build warnings:\n${stderr}`);
+    // Each release build uses the host's cores. Run one at a time so the
+    // two Swift compilers don't compete for memory on hosted Intel Macs.
+    for (const triple of [
+      'arm64-apple-macosx14.0',
+      'x86_64-apple-macosx14.0',
+    ]) {
+      const arch = triple.split('-')[0];
+      console.log(`Building ${arch}...`);
+      const args = [
+        'build',
+        '-c',
+        'release',
+        '--package-path',
+        eventPackagePath,
+        '--scratch-path',
+        path.join(eventPackagePath, `.build-${arch}`),
+        '--triple',
+        triple,
+      ];
+      const { stdout: binDir } = await run(
+        'swift',
+        [...args, '--show-bin-path'],
+        { env: gitEnv },
+      );
+      const binary = path.join(binDir.trim(), 'event');
+      // SwiftPM doesn't track the embedded plist. Force relinking while
+      // keeping cached objects when only the usage descriptions change.
+      await fs.rm(binary, { force: true });
+      const { stdout, stderr } = await run(
+        'swift',
+        [
+          ...args,
+          ...(process.env.GITHUB_ACTIONS === 'true'
+            ? ['--jobs', '2', '-Xswiftc', '-num-threads', '-Xswiftc', '2']
+            : []),
+          '-Xlinker',
+          '-sectcreate',
+          '-Xlinker',
+          '__TEXT',
+          '-Xlinker',
+          '__info_plist',
+          '-Xlinker',
+          infoPlistFile,
+        ],
+        { env: gitEnv },
+      );
+      if (stderr) console.warn(`${arch} build warnings:\n${stderr}`);
       if (stdout) console.log(stdout);
-    });
+      builtBinaries.push(binary);
+    }
 
     await run('xcrun', [
       'lipo',

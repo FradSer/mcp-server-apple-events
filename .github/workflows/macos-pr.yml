@@ -11,8 +11,8 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     env:
       GIT_TERMINAL_PROMPT: '0'
       APPLE_SIGNING_IDENTITY: '-'
@@ -68,19 +68,31 @@ jobs:
 
       - name: Check the committed helper and record its digest
         run: |
-          bash scripts/check-universal-event.sh
+          bash scripts/check-universal-event.sh --release
           shasum -a 256 bin/event
 
-      - name: Build the server and replace the checked-in helper from source
+      - name: Install and audit locked dependencies
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm audit
+
+      - name: Check and build the TypeScript server
+        run: |
+          set -euo pipefail
           pnpm exec biome check
           pnpm exec tsc --noEmit --project tsconfig.json
           pnpm run build:ts
+
+      - name: Rebuild the universal Swift helper from source
+        run: |
+          set -euo pipefail
           mv bin/event "$RUNNER_TEMP/checked-in-event"
           pnpm run build:event
+
+      - name: Verify both rebuilt slices and the CLI version
+        run: |
+          set -euo pipefail
           bash scripts/check-universal-event.sh
           test "$(bin/event --version)" = "$("$RUNNER_TEMP/checked-in-event" --version)"
 
@@ -92,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           swift test --package-path vendor/event --disable-automatic-resolution \
-            --filter 'Reminder(AlarmCommands|Commands|RecurrenceCommands|ListMover)Tests|EKReminderTimeAlarmsTests|ShortcutsServiceTests|EventEncryptorTests|LocationTriggerTests' \
+            --filter 'Reminder(AlarmCommands|Commands|RecurrenceCommands|ListMover|Service)Tests|EKReminderTimeAlarmsTests|ShortcutsServiceTests|EventEncryptorTests|LocationTriggerTests' \
             2>&1 | tee "$RUNNER_TEMP/swift-tests.log"
           grep -Eq 'Executed [1-9][0-9]* tests?' "$RUNNER_TEMP/swift-tests.log"
           grep -Fq 'LocationTriggerTests' "$RUNNER_TEMP/swift-tests.log"

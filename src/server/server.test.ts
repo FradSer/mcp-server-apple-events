@@ -49,8 +49,9 @@ describe('Server Module', () => {
       const instructions = mockServer.mock.calls[0]?.[1]?.instructions;
       expect(instructions).toContain('last synchronized snapshot');
       expect(instructions).toContain('Worker');
+      expect(instructions).toContain('cannot schedule notifications');
       expect(instructions).not.toMatch(
-        /via EventKit|system permission dialog|native macOS/,
+        /via EventKit|system permission dialog|native macOS|pass alarms/,
       );
     } finally {
       process.env = before;
@@ -92,6 +93,7 @@ describe('Server Module', () => {
 
       expect(registerHandlers).toHaveBeenCalledWith(mockServerInstance, {
         requireWriteConfirmation: false,
+        tools: expect.any(Array),
       });
       expect(_server).toBe(mockServerInstance);
     });
@@ -220,6 +222,7 @@ describe('Server Module', () => {
       expect(mockStdioServerTransport).toHaveBeenCalledTimes(1);
       expect(registerHandlers).toHaveBeenCalledWith(mockServerInstance, {
         requireWriteConfirmation: false,
+        tools: expect.any(Array),
       });
     });
 

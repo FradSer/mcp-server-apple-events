@@ -31,14 +31,16 @@ import {
  */
 export function registerHandlers(
   server: Server,
-  config: Pick<ServerConfig, 'requireWriteConfirmation'> = {},
+  config: Pick<ServerConfig, 'requireWriteConfirmation'> & {
+    tools?: typeof TOOLS;
+  } = {},
 ): void {
   // Capture startup policy once; neither tool data nor later config mutations
   // can change this instance's confirmation boundary.
   const requireWriteConfirmation = config.requireWriteConfirmation === true;
-  // Handler for listing available tools
+  const tools = config.tools ?? TOOLS;
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: TOOLS,
+    tools,
   }));
 
   // Handler for calling a tool
