@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-26
+    runs-on: macos-26-intel
 
     # npm trusted publishing exchanges this job's OIDC identity for a
     # short-lived npm publish token; no long-lived npm secret is required.
