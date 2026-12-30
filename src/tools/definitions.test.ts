@@ -2,7 +2,7 @@
  * Tests for tools/definitions.ts
  */
 
-import { TOOLS } from './definitions.js';
+import { TOOLS, toolsForBackend } from './definitions.js';
 
 describe('Tools Definitions', () => {
   describe('TOOLS export', () => {
@@ -111,6 +111,35 @@ describe('Tools Definitions', () => {
       expect(new RegExp(frequency.pattern).test('WeEkLy')).toBe(true);
       expect(new RegExp(frequency.pattern).test('hourly')).toBe(false);
       expect(frequency.description).toMatch(/case-insensitive/i);
+    });
+
+    it('only advertises writes the sync backend can perform', () => {
+      const remote = toolsForBackend(true);
+      const tasks = remote.find((tool) => tool.name === 'reminders_tasks');
+      const events = remote.find((tool) => tool.name === 'calendar_events');
+      expect(remote.map((tool) => tool.name)).toEqual(
+        TOOLS.map((tool) => tool.name),
+      );
+      expect(tasks?.description).not.toContain('pass alarms');
+      expect(tasks?.inputSchema.properties?.targetList).toMatchObject({
+        description: expect.stringMatching(/create only/i),
+      });
+      for (const key of [
+        'alarms',
+        'addAlarms',
+        'clearAlarms',
+        'locationTrigger',
+        'clearLocationTrigger',
+        'recurrence',
+        'clearRecurrence',
+      ]) {
+        expect(tasks?.inputSchema.properties).not.toHaveProperty(key);
+      }
+      expect(events?.inputSchema.properties).toHaveProperty('alarms');
+      for (const key of ['attendees', 'span', 'occurrenceDate']) {
+        expect(events?.inputSchema.properties).not.toHaveProperty(key);
+      }
+      expect(toolsForBackend(false)).toBe(TOOLS);
     });
 
     it('advertises writable reminder alarms and list moves', () => {

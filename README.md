@@ -167,7 +167,7 @@ Use `locationTrigger` on create or update with a `title`, `latitude` and `longit
 
 To notify at the due time and one week earlier, use `"alarms": [0, 10080]` on a timed reminder. The second alert is a relative time offset. EventKit does not expose Reminders sections, so use lists or tags for grouping.
 
-Alarm writes and list moves require a compatible bundled CLI. For a source checkout, rebuild with `pnpm run build:event` after updating `vendor/event`. If a required flag is missing, the server stops before the write.
+Use the local CLI for reminder alarms, repeat rules and list moves. [Network mode](docs/network-mode.md) supports calendar event alarms and accepts `targetList` when creating a reminder. For a source checkout, rebuild with `pnpm run build:event` after updating `vendor/event`. If a required flag is missing, the server stops before the write.
 
 ## Write confirmation and untrusted data
 

@@ -366,6 +366,16 @@ describe('D1 reminder writes', () => {
     const { repository, client } = fixture([row()]);
     const recurrence = { frequency: 'daily' } as const;
     await expect(
+      repository.createReminder({
+        title: 'x',
+        dueDate: '2028-02-01 08:00:00',
+        alarms: [0],
+      }),
+    ).rejects.toBeInstanceOf(NotSupportedInThisModeError);
+    await expect(
+      repository.updateReminder({ id: 'r1', addAlarms: [10080] }),
+    ).rejects.toBeInstanceOf(NotSupportedInThisModeError);
+    await expect(
       repository.createReminder({ title: 'x', recurrence }),
     ).rejects.toBeInstanceOf(NotSupportedInThisModeError);
     await expect(

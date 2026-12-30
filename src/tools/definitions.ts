@@ -480,3 +480,57 @@ export const TOOLS: Tool[] = [
     },
   },
 ];
+
+// The sync service applies only a subset of EventKit writes on device.
+// Keep the local schema intact and leave read filters available in both modes.
+export function toolsForBackend(network: boolean): Tool[] {
+  if (!network) return TOOLS;
+  return TOOLS.map((tool) => {
+    if (tool.name === 'calendar_calendars') {
+      return {
+        ...tool,
+        description:
+          'Lists calendar names inferred from synced events. A date range adds event counts. Empty calendars, accounts and permissions are unavailable.',
+      };
+    }
+    if (tool.name === 'reminders_lists') {
+      return {
+        ...tool,
+        description:
+          'Manages synced reminder lists. Renaming or deleting a list requires a unique name and an empty, writable list.',
+      };
+    }
+    const reminder = tool.name === 'reminders_tasks';
+    if (!reminder && tool.name !== 'calendar_events') return tool;
+    const unavailable = reminder
+      ? [
+          'alarms',
+          'addAlarms',
+          'clearAlarms',
+          'locationTrigger',
+          'clearLocationTrigger',
+          'recurrence',
+          'clearRecurrence',
+        ]
+      : ['attendees', 'span', 'occurrenceDate'];
+    const properties = Object.fromEntries(
+      Object.entries(tool.inputSchema.properties ?? {}).filter(
+        ([key]) => !unavailable.includes(key),
+      ),
+    );
+    if (reminder) {
+      properties.targetList = {
+        type: 'string',
+        description:
+          'Create only. Use the exact name of an existing writable list.',
+      };
+    }
+    return {
+      ...tool,
+      description: reminder
+        ? 'Manages synced reminders. Network mode cannot schedule notifications, change repeat rules or move reminders. A due date alone does not schedule an alert.'
+        : 'Manages synced calendar events, including relative alarms. Network mode cannot invite attendees, edit occurrences or delete recurring events.',
+      inputSchema: { ...tool.inputSchema, properties },
+    };
+  });
+}

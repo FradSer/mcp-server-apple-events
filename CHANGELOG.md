@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Experimental network mode](https://github.com/FradSer/mcp-server-apple-events/blob/main/docs/network-mode.md) reads and writes an AppleSyncKit Worker snapshot. The local CLI remains the default. MCP clients see the tools and write options available for the selected backend.
 - Write reminder location alarms with `locationTrigger`. Remove them with `clearLocationTrigger` on update. Time alerts are controlled independently.
 - **Reminder alarms are writable** — `reminders_tasks` accepts `alarms` (minutes before the due date, `0` = at the due time) on create and update, plus `addAlarms` and `clearAlarms` on update. A timed reminder does not notify without an alarm.
 - **Reminders can move between lists** — `targetList` on update now moves the reminder. A move may change the reminder's ID, so use the returned one.

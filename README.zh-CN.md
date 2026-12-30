@@ -166,7 +166,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 
 要在到期时和提前一周各收到一次通知，请为带具体时间的提醒设置 `"alarms": [0, 10080]`。提前量按分钟计算。EventKit 尚未开放提醒事项的「分区」接口，可用列表或标签分组。
 
-写入闹钟和跨列表移动需要配套的内置 CLI。从源码安装时，请在更新 `vendor/event` 后执行 `pnpm run build:event`。如果缺少所需参数，服务器会在写入前停止。
+设置提醒事项的闹钟、位置触发器、重复规则或跨列表移动需要本机 CLI。[网络模式](docs/network-mode.md) 支持设置日历事件的闹钟，也可在创建提醒事项时指定 `targetList`。从源码安装时，请在更新 `vendor/event` 后执行 `pnpm run build:event`。如果缺少所需参数，服务器会在写入前停止。
 
 ## 写入确认与不可信数据
 
