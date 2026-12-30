@@ -1,4 +1,4 @@
-# Apple Events MCP Server ![Version 1.6.2](https://img.shields.io/badge/version-1.6.2-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+# Apple Events MCP Server ![Version 1.7.0](https://img.shields.io/badge/version-1.7.0-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 [![X Follow](https://img.shields.io/twitter/follow/FradSer?style=social)](https://x.com/FradSer)
 
@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 A Model Context Protocol (MCP) server providing native integration with Apple Reminders and Calendar on macOS via the EventKit framework. Exposes reminders, lists, subtasks, and calendar events through a standardized interface with full CRUD operations.
 
-The EventKit backend is the standalone [`event`](https://github.com/FradSer/event) Swift CLI, vendored as a git submodule and built into `bin/event` during `pnpm install` — no separate `brew install` required. See [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md) for the v1.5.0 backend swap and the list of write fields not yet exposed by `event`.
+The EventKit backend is the standalone [`event`](https://github.com/FradSer/event) Swift CLI, pinned as a git submodule and shipped as `bin/event`. See [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md) for the v1.5.0 backend swap and the list of write fields not yet exposed by `event`.
 
 For access to the most recent synchronized snapshot on Linux or another Mac, see [experimental network mode](docs/network-mode.md). The server uses the local CLI by default.
 
@@ -38,7 +38,7 @@ For access to the most recent synchronized snapshot on Linux or another Mac, see
 ## Prerequisites
 
 - **Node.js 20 or later**
-- **macOS** (required for EventKit)
+- **macOS 14 or later** (local EventKit mode)
 - **Xcode Command Line Tools** (only when building from source)
 - **pnpm** (recommended)
 
@@ -323,7 +323,7 @@ Prompts are constrained to native Apple Reminders capabilities and ask for missi
 ## Development
 
 ```bash
-pnpm install        # postinstall builds bin/event from vendor/event on macOS
+pnpm install        # reuses the bundled bin/event on macOS
 pnpm build          # TypeScript + vendored event CLI
 pnpm test           # Jest suite: repositories, schemas, build script, prompt templates
 pnpm exec biome check   # lint + format
@@ -346,9 +346,12 @@ integrity only. Review the PR before running any downloaded code.
 ```bash
 tar -xzf mcp-server-apple-events.tgz package/bin/event
 shasum -a 256 -c SHA256SUMS
-lipo -verify_arch arm64 x86_64 package/bin/event
+lipo package/bin/event -verify_arch arm64
+lipo package/bin/event -verify_arch x86_64
 codesign --verify --strict --all-architectures package/bin/event
 ```
+
+Tagged releases publish the committed universal `bin/event`. Build it from the pinned submodule with Developer ID, submit it to Apple and run `bash scripts/check-universal-event.sh --release` before committing it. The release workflow checks the ticket again and compares the packaged executable byte for byte.
 
 ### Scripts
 

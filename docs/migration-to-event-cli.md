@@ -24,7 +24,7 @@ npx mcp-server-apple-events
 ```
 
 The published npm package ships a pre-built, universal (arm64 + x86_64),
-code-signed `bin/event` binary. `postinstall` detects it and skips the
+Developer ID signed and notarized `bin/event` binary. `postinstall` detects it and skips the
 source build entirely — no Xcode, no submodule, no Swift toolchain required.
 
 **Building from a git clone**
@@ -32,7 +32,8 @@ source build entirely — no Xcode, no submodule, no Swift toolchain required.
 ```bash
 git clone --recurse-submodules https://github.com/fradser/mcp-server-apple-events.git
 cd mcp-server-apple-events
-pnpm install   # postinstall builds bin/event from vendor/event on macOS
+pnpm install   # reuses bin/event when present
+pnpm build     # compiles TypeScript and the pinned Swift source
 ```
 
 If the submodule was not initialized (e.g. plain `git clone` without

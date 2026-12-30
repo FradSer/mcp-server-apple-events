@@ -68,7 +68,7 @@ jobs:
 
       - name: Check the committed helper and record its digest
         run: |
-          bash scripts/check-universal-event.sh
+          bash scripts/check-universal-event.sh --release
           shasum -a 256 bin/event
 
       - name: Build the server and replace the checked-in helper from source
@@ -92,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           swift test --package-path vendor/event --disable-automatic-resolution \
-            --filter 'Reminder(AlarmCommands|Commands|RecurrenceCommands|ListMover)Tests|EKReminderTimeAlarmsTests|ShortcutsServiceTests|EventEncryptorTests|LocationTriggerTests' \
+            --filter 'Reminder(AlarmCommands|Commands|RecurrenceCommands|ListMover|Service)Tests|EKReminderTimeAlarmsTests|ShortcutsServiceTests|EventEncryptorTests|LocationTriggerTests' \
             2>&1 | tee "$RUNNER_TEMP/swift-tests.log"
           grep -Eq 'Executed [1-9][0-9]* tests?' "$RUNNER_TEMP/swift-tests.log"
           grep -Fq 'LocationTriggerTests' "$RUNNER_TEMP/swift-tests.log"

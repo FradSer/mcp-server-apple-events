@@ -4,14 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Publish the existing v1.5.0 tag
-        required: true
-        type: choice
-        options:
-          - v1.5.0
 
 # Serialize release runs so rapid tag pushes don't race on npm publish.
 concurrency:
@@ -20,9 +12,6 @@ concurrency:
 
 jobs:
   release:
-    # The vendored `event` source uses Swift 6.2 and the macOS 26 SDK needs
-    # Swift 6.3+. Build on the current macOS image instead of downloading an
-    # older prebuilt `event` release asset.
     runs-on: macos-26
 
     # npm trusted publishing exchanges this job's OIDC identity for a
@@ -35,7 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
           submodules: recursive
 
       - name: Setup pnpm
@@ -59,67 +48,22 @@ jobs:
       - name: Build TypeScript
         run: pnpm run build:ts
 
-      - name: Build universal event binary from pinned submodule source
-        env:
-          APPLE_SIGNING_IDENTITY: '-'
+      # PRs separately rebuild the gitlink. A release must retain the exact
+      # Developer ID signature and Apple ticket of the reviewed executable.
+      - name: Verify version, notarization, entitlements and CLI options
         run: |
           set -euo pipefail
-          xcrun swiftc --version
-          pnpm run build:event
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          bash scripts/check-universal-event.sh --release
+          shasum -a 256 bin/event
 
-      - name: Verify universal ad-hoc event binary
-        run: |
-          set -euo pipefail
-          echo "=== Architecture ==="
-          lipo -info bin/event | tee /tmp/lipo.out
-          grep -q "are: x86_64 arm64\|are: arm64 x86_64" /tmp/lipo.out
-          echo "=== Reminder date-window options ==="
-          bin/event reminders list --help > /tmp/reminders-list-help.out 2>&1
-          grep -q -- '--start' /tmp/reminders-list-help.out
-          grep -q -- '--end' /tmp/reminders-list-help.out
-          bin/event reminders get --help > /tmp/reminders-get-help.out 2>&1
-          grep -q -- '--id' /tmp/reminders-get-help.out
-          echo "=== Calendar by-id lookup and calendar listing ==="
-          bin/event calendar get --help > /tmp/calendar-get-help.out 2>&1
-          grep -q -- '--id' /tmp/calendar-get-help.out
-          bin/event calendar calendars --help > /tmp/calendar-calendars-help.out 2>&1
-          grep -q -- '--json' /tmp/calendar-calendars-help.out
-          echo "=== Code signature ==="
-          codesign -dv --verbose=2 bin/event 2>&1 | tee /tmp/codesign.out
-          ! grep -q "Authority=" /tmp/codesign.out
-          codesign --verify --strict --verbose=2 bin/event
-
-      - name: Verify reminder repeat, alarm, list and location options
-        if: ${{ github.event_name == 'push' || inputs.tag != 'v1.5.0' }}
-        run: |
-          set -euo pipefail
-          bin/event reminders create --help > /tmp/reminders-create-help.out 2>&1
-          bin/event reminders update --help > /tmp/reminders-update-help.out 2>&1
-          for flag in --location --latitude --longitude --radius --proximity --alarm --recurrence --recurrence-interval --recurrence-end --recurrence-count --recurrence-days --recurrence-days-of-month --recurrence-months; do
-            grep -qE -- "(^|[[:space:]])${flag}([[:space:]]|$)" /tmp/reminders-create-help.out
-            grep -qE -- "(^|[[:space:]])${flag}([[:space:]]|$)" /tmp/reminders-update-help.out
-          done
-          for flag in --clear-location --clear-recurrence --list --add-alarm --clear-alarms; do
-            grep -qE -- "(^|[[:space:]])${flag}([[:space:]]|$)" /tmp/reminders-update-help.out
-          done
-
-      - name: Verify calendar write URL and availability options
-        if: ${{ github.event_name == 'push' || inputs.tag != 'v1.5.0' }}
-        run: |
-          set -euo pipefail
-          echo "=== Calendar write URL and availability options ==="
-          bin/event calendar create --help > /tmp/calendar-create-help.out 2>&1
-          grep -q -- '--url' /tmp/calendar-create-help.out
-          grep -q -- '--availability' /tmp/calendar-create-help.out
-          bin/event calendar update --help > /tmp/calendar-update-help.out 2>&1
-          grep -q -- '--url' /tmp/calendar-update-help.out
-          grep -q -- '--clear-url' /tmp/calendar-update-help.out
-          grep -q -- '--availability' /tmp/calendar-update-help.out
+      - name: Run release tests
+        run: pnpm exec jest --runInBand --testPathIgnorePatterns=src/e2e.test.ts
 
       - name: Verify npm package contents
         run: |
           set -euo pipefail
-          PACK_JSON="$(npm pack --json --dry-run)"
+          PACK_JSON="$(npm pack --json --ignore-scripts --pack-destination "$RUNNER_TEMP")"
           PACK_JSON="$PACK_JSON" node -e '
             const [pack] = JSON.parse(process.env.PACK_JSON);
             const files = new Set(pack.files.map((file) => file.path));
@@ -144,11 +88,10 @@ jobs:
               process.exit(1);
             }
           '
-
-      - name: Run release tests
-        # EventKit E2E calls require a user GUI and Reminders/Calendar
-        # permissions, which are unavailable on GitHub-hosted runners.
-        run: pnpm exec jest --runInBand --testPathIgnorePatterns=src/e2e.test.ts
+          mv "$RUNNER_TEMP"/mcp-server-apple-events-*.tgz "$RUNNER_TEMP/release.tgz"
+          tar -xzf "$RUNNER_TEMP/release.tgz" -C "$RUNNER_TEMP" package/bin/event
+          cmp bin/event "$RUNNER_TEMP/package/bin/event"
+          shasum -a 256 "$RUNNER_TEMP/release.tgz"
 
       - name: Publish to npm
-        run: npm publish --access public
+        run: npm publish --access public "$RUNNER_TEMP/release.tgz"

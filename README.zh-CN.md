@@ -1,4 +1,4 @@
-# Apple Events MCP Server ![Version 1.6.2](https://img.shields.io/badge/version-1.6.2-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+# Apple Events MCP Server ![Version 1.7.0](https://img.shields.io/badge/version-1.7.0-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 [![X Follow](https://img.shields.io/twitter/follow/FradSer?style=social)](https://x.com/FradSer)
 
@@ -6,7 +6,7 @@
 
 一个为 macOS 提供原生 Apple Reminders 与 Calendar 集成的 Model Context Protocol (MCP) 服务器，基于 EventKit 框架。通过标准化接口暴露提醒事项、列表、子任务与日历事件，支持完整 CRUD 操作。
 
-EventKit 后端为独立的 [`event`](https://github.com/FradSer/event) Swift CLI，以 git submodule 形式 vendor，在 `pnpm install` 时构建为 `bin/event`，无需另行 `brew install`。v1.5.0 后端切换及 `event` 尚未暴露的写入字段列表见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
+EventKit 后端为独立的 [`event`](https://github.com/FradSer/event) Swift CLI，使用 Git 子模块锁定源码版本，随包提供 `bin/event`，无需另行安装。v1.5.0 后端切换及 `event` 尚未暴露的写入字段列表见 [docs/migration-to-event-cli.md](docs/migration-to-event-cli.md)。
 
 默认使用本机 CLI。如果要在 Linux 或另一台 Mac 上访问最近一次同步的数据，请参阅[实验性网络模式](docs/network-mode.md)。
 
@@ -38,7 +38,7 @@ EventKit 后端为独立的 [`event`](https://github.com/FradSer/event) Swift CL
 ## 系统要求
 
 - **Node.js 20 或更高版本**
-- **macOS**（EventKit 所需）
+- **macOS 14 或更高版本**（本机 EventKit 模式）
 - **Xcode Command Line Tools**（仅从源码构建时需要）
 - **pnpm**（推荐）
 
@@ -300,7 +300,7 @@ xcrun swiftc --version    # 应显示 Apple Swift version 6.3 或更高
 ## 开发
 
 ```bash
-pnpm install        # 在 macOS 上 postinstall 会从 vendor/event 构建 bin/event
+pnpm install        # 在 macOS 上复用内置的 bin/event
 pnpm build          # TypeScript + vendored event CLI
 pnpm test           # Jest 套件：仓库层、Zod 校验、构建脚本、提示模板
 pnpm exec biome check   # lint + 格式化
@@ -320,9 +320,12 @@ CLI 入口会向上最多十层目录查找 `package.json`，因此可从嵌套�
 ```bash
 tar -xzf mcp-server-apple-events.tgz package/bin/event
 shasum -a 256 -c SHA256SUMS
-lipo -verify_arch arm64 x86_64 package/bin/event
+lipo package/bin/event -verify_arch arm64
+lipo package/bin/event -verify_arch x86_64
 codesign --verify --strict --all-architectures package/bin/event
 ```
+
+正式发布使用仓库中的通用版 `bin/event`。请从锁定的子模块构建，用 Developer ID 签名并提交 Apple 公证，然后运行 `bash scripts/check-universal-event.sh --release` 验证后再提交。发布流程会复核公证并逐字节比对包内文件。
 
 ### 脚本
 

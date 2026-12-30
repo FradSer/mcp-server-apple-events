@@ -41,81 +41,36 @@ describe('release package contents', () => {
     expect(packageJson.files).not.toContain('src/**');
   });
 
-  it('verifies the exact pre-built binary path before publishing', () => {
-    expect(releaseWorkflow).toMatch(/npm pack --json --dry-run/);
-    expect(releaseWorkflow).toMatch(/bin\/event/);
-    expect(releaseWorkflow).not.toMatch(/bin\/EventKitCLI/);
+  it('publishes the checked tarball from the matching version tag', () => {
+    expect(releaseWorkflow).toContain('GITHUB_REF_NAME');
+    expect(releaseWorkflow).toContain("require('./package.json').version");
+    expect(releaseWorkflow).toContain('npm pack --json');
+    expect(releaseWorkflow).toContain(
+      'cmp bin/event "$RUNNER_TEMP/package/bin/event"',
+    );
+    expect(releaseWorkflow).toContain(
+      'npm publish --access public "$RUNNER_TEMP/release.tgz"',
+    );
+    expect(releaseWorkflow).not.toMatch(/workflow_dispatch|bin\/EventKitCLI/);
   });
 
-  it('builds the pinned event source and verifies calendar write support', () => {
-    expect(releaseWorkflow).toMatch(/submodules:\s*recursive/);
-    expect(releaseWorkflow).toMatch(/pnpm run build:event/);
-    expect(releaseWorkflow).not.toMatch(/FradSer\/event\/releases\/download/);
-    expect(releaseWorkflow).not.toMatch(
-      /event-darwin-(?:amd64|arm64)\.tar\.gz/,
-    );
-    expect(releaseWorkflow).toMatch(/lipo -info bin\/event/);
-    expect(releaseWorkflow).toMatch(/bin\/event reminders list --help/);
-    expect(releaseWorkflow).toMatch(/bin\/event reminders get --help/);
-    expect(releaseWorkflow).toMatch(/grep -q -- '--start'/);
-    expect(releaseWorkflow).toMatch(/grep -q -- '--end'/);
-    expect(releaseWorkflow).toMatch(/bin\/event calendar get --help/);
-    expect(releaseWorkflow).toMatch(/bin\/event calendar calendars --help/);
-    expect(releaseWorkflow).toMatch(/bin\/event calendar create --help/);
-    expect(releaseWorkflow).toMatch(/bin\/event calendar update --help/);
-    expect(releaseWorkflow).toMatch(/grep -q -- '--url'/);
-    expect(releaseWorkflow).toMatch(/grep -q -- '--clear-url'/);
-    expect(releaseWorkflow).toMatch(/grep -q -- '--availability'/);
-    expect(releaseWorkflow).not.toMatch(/disclaim/i);
-    expect(releaseWorkflow).not.toMatch(/notarize/);
-    expect(releaseWorkflow).toMatch(/xcrun swiftc --version/);
-    expect(releaseWorkflow).not.toMatch(
-      /APPLE_CERTIFICATE|APPLE_ID|APPLE_TEAM_ID/,
-    );
-    expect(releaseWorkflow).toMatch(
-      /pnpm install --frozen-lockfile --ignore-scripts/,
-    );
-    expect(releaseWorkflow).toMatch(
-      /pnpm exec jest --runInBand --testPathIgnorePatterns=src\/e2e\.test\.ts/,
-    );
-  });
-
-  it('checks reminder recurrence, alarm, move and location flags in new releases', () => {
-    const step = releaseWorkflow.match(
-      /- name: Verify reminder repeat, alarm, list and location options[\s\S]*?(?=\n\s+- name:)/,
-    )?.[0];
-    expect(step).toMatch(/inputs\.tag != 'v1\.5\.0'/);
-    expect(step).toMatch(/bin\/event reminders create --help/);
-    expect(step).toMatch(/bin\/event reminders update --help/);
-    for (const flag of [
-      '--recurrence',
-      '--recurrence-interval',
-      '--recurrence-end',
-      '--recurrence-count',
-      '--recurrence-days',
-      '--recurrence-days-of-month',
-      '--recurrence-months',
-      '--clear-recurrence',
-      '--alarm',
-      '--add-alarm',
-      '--clear-alarms',
-      '--list',
-      '--location',
-      '--latitude',
-      '--longitude',
-      '--radius',
-      '--proximity',
-      '--clear-location',
-    ]) {
-      expect(step).toContain(flag);
-    }
-  });
-
-  it('pins the CI runner image and verifies the ad-hoc signed universal binary', () => {
+  it('verifies the committed Developer ID helper without re-signing it', () => {
     expect(releaseWorkflow).toMatch(/runs-on: macos-26/);
-    expect(releaseWorkflow).toMatch(/APPLE_SIGNING_IDENTITY:\s*'-'/);
-    expect(releaseWorkflow).toMatch(/codesign --verify --strict/);
-    expect(releaseWorkflow).not.toMatch(/Authority=Developer ID Application:/);
+    expect(releaseWorkflow).toMatch(/submodules:\s*recursive/);
+    expect(releaseWorkflow).toContain(
+      'pnpm install --frozen-lockfile --ignore-scripts',
+    );
+    expect(releaseWorkflow).toContain(
+      'bash scripts/check-universal-event.sh --release',
+    );
+    expect(releaseWorkflow).not.toMatch(
+      /pnpm run build:event|APPLE_SIGNING_IDENTITY|APPLE_CERTIFICATE|APPLE_ID|APPLE_TEAM_ID|disclaim/i,
+    );
+    const check = readFileSync('scripts/check-universal-event.sh', 'utf8');
+    expect(check).toContain('--check-notarization');
+    expect(check).toContain('certificate leaf[subject.OU]');
+    expect(check).toContain('and notarized');
+    expect(check).toContain('bash scripts/check-event-options.sh');
   });
 
   it('uses the package manager version declared by package.json', () => {
@@ -151,26 +106,5 @@ describe('release package contents', () => {
     );
     expect(releaseWorkflow).toMatch(/npm --version/);
     expect(releaseWorkflow).toMatch(/11\.5\.1/);
-  });
-
-  it('skips post-migration calendar flag checks for the v1.5.0 recovery dispatch', () => {
-    const writeFlagCheck = releaseWorkflow.match(
-      /- name: Verify calendar write URL and availability options[\s\S]*?(?=\n\s+- name:)/,
-    )?.[0];
-
-    expect(writeFlagCheck).toMatch(
-      /if: \$\{\{ github\.event_name == 'push' \|\| inputs\.tag != 'v1\.5\.0' \}\}/,
-    );
-    expect(writeFlagCheck).toMatch(/grep -q -- '--url'/);
-    expect(writeFlagCheck).toMatch(/grep -q -- '--clear-url'/);
-    expect(writeFlagCheck).toMatch(/grep -q -- '--availability'/);
-  });
-
-  it('limits manual recovery publishing to v1.5.0', () => {
-    expect(releaseWorkflow).toMatch(/workflow_dispatch:/);
-    expect(releaseWorkflow).toMatch(/description:.*v1\.5\.0/);
-    expect(releaseWorkflow).toMatch(/type:\s*choice/);
-    expect(releaseWorkflow).toMatch(/options:\s*\n\s+- v1\.5\.0/);
-    expect(releaseWorkflow).toMatch(/ref:.*inputs\.tag \|\| github\.ref/);
   });
 });

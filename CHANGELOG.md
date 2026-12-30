@@ -7,15 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-30
+
 ### Added
 
+- Set reminder repeat rules with `recurrence` and remove them with `clearRecurrence` ([#162](https://github.com/FradSer/mcp-server-apple-events/pull/162)).
 - [Experimental network mode](https://github.com/FradSer/mcp-server-apple-events/blob/main/docs/network-mode.md) reads and writes an AppleSyncKit Worker snapshot. The local CLI remains the default. MCP clients see the tools and write options available for the selected backend.
 - Write reminder location alarms with `locationTrigger`. Remove them with `clearLocationTrigger` on update. Time alerts are controlled independently.
 - **Reminder alarms are writable** — `reminders_tasks` accepts `alarms` (minutes before the due date, `0` = at the due time) on create and update, plus `addAlarms` and `clearAlarms` on update. A timed reminder does not notify without an alarm.
 - **Reminders can move between lists** — `targetList` on update now moves the reminder. A move may change the reminder's ID, so use the returned one.
 
+### Changed
+
+- The npm package includes a universal macOS helper signed with Developer ID and notarized by Apple.
+
 ### Fixed
 
+- Keep date-only reminders all-day and move a same-day start with the due date unless the update supplies a start.
 - Retry a first empty, unfiltered calendar or reminder list read once.
 - Explain silent Calendar authorization failures in hardened desktop launchers.
 - Reject unsupported section requests and writes requiring a newer bundled CLI before changing a reminder.
@@ -793,7 +801,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Basic Apple Reminders integration
 - Foundation for macOS native reminder management
 
-[unreleased]: https://github.com/FradSer/mcp-server-apple-events/compare/v1.6.2...HEAD
+[unreleased]: https://github.com/FradSer/mcp-server-apple-events/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/FradSer/mcp-server-apple-events/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/FradSer/mcp-server-apple-events/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/FradSer/mcp-server-apple-events/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/FradSer/mcp-server-apple-events/compare/v1.5.0...v1.6.0
