@@ -11,8 +11,8 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     env:
       GIT_TERMINAL_PROMPT: '0'
       APPLE_SIGNING_IDENTITY: '-'
